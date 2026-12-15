@@ -30,6 +30,6 @@ npm run typecheck
 npm run build
 ```
 
-部署目标为 Fugue，由其提供应用域名。资源初始配置计划为 1 vCPU / 1 GiB（仅在目标运行时提供该规格时使用），后续按实际用量调整。Supabase 项目需单独创建并在 SQL Editor 执行 `supabase/migrations` 下的迁移。
+部署目标为 Fugue，由其提供应用域名。预览资源初始请求计划为 250m CPU / 512 MiB，限额 1000m CPU / 1024 MiB，后续按实际用量调整。Supabase 项目需单独创建并在 SQL Editor 执行 `supabase/migrations` 下的迁移。
 
 架构决策见 [`docs/architecture-decisions.md`](docs/architecture-decisions.md)。

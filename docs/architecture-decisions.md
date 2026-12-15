@@ -33,7 +33,7 @@ These decisions resolve open implementation details in `Task.md`. The task file 
 ## Deployment and operations
 
 - Deploy the application to Fugue; use the platform-provided domain. Do not add a Vercel deployment workflow unless requested later.
-- Start with a modest 1 vCPU / 1 GiB memory allocation for the web service, if the selected Fugue runtime offers those sizes. Tune from observed memory/CPU and build behavior rather than pre-provisioning a larger instance.
+- Start the preview at 250m CPU / 512 MiB memory requested, with 1000m CPU / 1024 MiB memory limits, if supported by the selected Fugue runtime. Observe actual usage before changing the requests; raise the memory limit if Next.js runtime or future features show pressure.
 - Use GitHub Actions for hourly polling unless Fugue's scheduled job feature is explicitly configured. The poll endpoint remains protected by `CRON_SECRET` and is safe to invoke more than once.
 - Supabase remains the managed database/auth provider. No database or service credentials are stored in the repository; `.env.local` is ignored and `.env.example` contains names only.
 
