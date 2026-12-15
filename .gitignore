@@ -1,15 +1,13 @@
 AGENT.md
 Task.md
-
-# Dependencies and build output
 /node_modules
 /.next/
 /out/
 /build
 *.tsbuildinfo
 next-env.d.ts
-
-# Local secrets and preview captures
 .env*
 !.env.example
 .preview-*.png
+.vercel
+.DS_Store

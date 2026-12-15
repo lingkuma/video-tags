@@ -1,26 +1,76 @@
+import { z } from "zod";
+
 export type Platform = "youtube" | "bilibili";
 
 export type DemoVideo = {
   id: string;
+  externalId?: string;
   title: string;
   creator: string;
   platform: Platform;
   duration: string;
   tags: string[];
   image: string;
+  watchUrl?: string;
 };
 
-// Fictional entries and unrelated mood photography, never remote video metadata.
+const cover = (number: number) => `/covers/${number}.webp`;
 export const demoVideos: DemoVideo[] = [
-  { id: "demo-1", title: "雨夜东京 · 在街角慢慢走一圈", creator: "Mori Walks", platform: "youtube", duration: "24:18", tags: ["氛围感", "城市漫步"], image: "https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=900&q=85" },
-  { id: "demo-2", title: "给自己留一小时，什么也不做", creator: "慢慢生活研究所", platform: "bilibili", duration: "18:42", tags: ["放松", "生活"], image: "https://images.unsplash.com/photo-1445116572660-236099ec97a0?auto=format&fit=crop&w=900&q=85" },
-  { id: "demo-3", title: "Soft morning jazz for a quiet start", creator: "Sunday Radio", platform: "youtube", duration: "1:02:31", tags: ["音乐", "待看"], image: "https://images.unsplash.com/photo-1516280440614-37939bbacd81?auto=format&fit=crop&w=900&q=85" },
-  { id: "demo-4", title: "一份关于留白的设计笔记", creator: "林间设计事务所", platform: "bilibili", duration: "12:06", tags: ["灵感", "设计"], image: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=900&q=85" },
-  { id: "demo-5", title: "海边的风声，和一段很长的日落", creator: "Coastline Archive", platform: "youtube", duration: "32:10", tags: ["氛围感", "放松"], image: "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?auto=format&fit=crop&w=900&q=85" },
-  { id: "demo-6", title: "把旧相机带去山里的一天", creator: "阿屿的周末", platform: "bilibili", duration: "21:53", tags: ["生活", "待看"], image: "https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=900&q=85" },
+  {
+    id: "demo-1",
+    title: "雨夜东京 · 在街角慢慢走一圈",
+    creator: "Mori Walks",
+    platform: "youtube",
+    duration: "24:18",
+    tags: ["氛围感", "城市漫步"],
+    image: cover(1),
+  },
+  {
+    id: "demo-2",
+    title: "给自己留一小时，什么也不做",
+    creator: "慢慢生活研究所",
+    platform: "bilibili",
+    duration: "18:42",
+    tags: ["放松", "生活"],
+    image: cover(2),
+  },
+  {
+    id: "demo-3",
+    title: "Soft morning jazz for a quiet start",
+    creator: "Sunday Radio",
+    platform: "youtube",
+    duration: "1:02:31",
+    tags: ["音乐", "待看"],
+    image: cover(3),
+  },
+  {
+    id: "demo-4",
+    title: "一份关于留白的设计笔记",
+    creator: "林间设计事务所",
+    platform: "bilibili",
+    duration: "12:06",
+    tags: ["灵感", "设计"],
+    image: cover(4),
+  },
+  {
+    id: "demo-5",
+    title: "海边的风声，和一段很长的日落",
+    creator: "Coastline Archive",
+    platform: "youtube",
+    duration: "32:10",
+    tags: ["氛围感", "放松"],
+    image: cover(5),
+  },
+  {
+    id: "demo-6",
+    title: "把旧相机带去山里的一天",
+    creator: "阿屿的周末",
+    platform: "bilibili",
+    duration: "21:53",
+    tags: ["生活", "待看"],
+    image: cover(6),
+  },
 ];
-
-export const demoTags = [...new Set(demoVideos.flatMap((video) => video.tags))];
 
 export function filterDemoVideos(
   videos: DemoVideo[],
@@ -29,11 +79,134 @@ export function filterDemoVideos(
   platform: Platform | "all",
 ): DemoVideo[] {
   const normalizedQuery = query.trim().toLocaleLowerCase();
-  return videos.filter((video) =>
-    (platform === "all" || video.platform === platform) &&
-    tags.every((tag) => video.tags.includes(tag)) &&
-    [video.title, video.creator, ...video.tags].some((text) =>
-      text.toLocaleLowerCase().includes(normalizedQuery),
-    ),
+  return videos.filter(
+    (video) =>
+      (platform === "all" || video.platform === platform) &&
+      tags.every((tag) => video.tags.includes(tag)) &&
+      [video.title, video.creator, ...video.tags].some((text) =>
+        text.toLocaleLowerCase().includes(normalizedQuery),
+      ),
   );
 }
+
+const validYoutubeId = (id: string | null) =>
+  id !== null && /^[A-Za-z0-9_-]{11}$/.test(id);
+
+export function parseVideoUrl(
+  input: string,
+): Pick<DemoVideo, "id" | "externalId" | "platform" | "watchUrl"> | null {
+  if (!z.string().trim().min(1).max(2048).safeParse(input).success) return null;
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    return null;
+  }
+  if (
+    (url.protocol !== "https:" && url.protocol !== "http:") ||
+    url.username ||
+    url.password ||
+    url.port
+  )
+    return null;
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+
+  if (
+    ["youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"].includes(
+      host,
+    )
+  ) {
+    let id = "";
+    if (host === "youtu.be")
+      id = url.pathname.match(/^\/([^/]+)\/?$/)?.[1] ?? "";
+    else if (url.pathname === "/watch") id = url.searchParams.get("v") ?? "";
+    else
+      id =
+        url.pathname.match(/^\/(?:shorts|embed|live)\/([^/?]+)\/?$/)?.[1] ?? "";
+    if (validYoutubeId(id))
+      return {
+        id: `youtube-${id}`,
+        externalId: id,
+        platform: "youtube",
+        watchUrl: `https://www.youtube.com/watch?v=${id}`,
+      };
+  }
+
+  if (["bilibili.com", "m.bilibili.com"].includes(host)) {
+    const id = url.pathname.match(/^\/video\/(BV[0-9A-Za-z]{10})\/?$/i)?.[1];
+    if (id) {
+      const canonicalId = `BV${id.slice(2)}`;
+      return {
+        id: `bilibili-${canonicalId}`,
+        externalId: canonicalId,
+        platform: "bilibili",
+        watchUrl: `https://www.bilibili.com/video/${canonicalId}`,
+      };
+    }
+  }
+  return null;
+}
+
+export const tagSchema = z
+  .string()
+  .trim()
+  .normalize("NFKC")
+  .trim()
+  .min(1)
+  .max(24);
+export function addTag(current: string[], text: string, existing: string[]) {
+  const tag = tagSchema.safeParse(text);
+  if (!tag.success) return null;
+  const name =
+    [...current, ...existing].find(
+      (item) => item.toLowerCase() === tag.data.toLowerCase(),
+    ) ?? tag.data;
+  if (current.includes(name)) return current;
+  if (current.length >= 20) return null;
+  return [...new Set([...current, name])];
+}
+
+const storedVideoSchema = z
+  .object({
+    id: z.string().min(1).max(120),
+    platform: z.enum(["youtube", "bilibili"]),
+    title: z.string().trim().min(1).max(120),
+    tags: z.array(tagSchema).max(20),
+    creator: z.string().max(120),
+    duration: z.string().max(20),
+    image: z.string().max(200),
+    watchUrl: z.string().optional(),
+    externalId: z.string().max(30).optional(),
+  })
+  .refine((item) => {
+    const sample = demoVideos.find((video) => video.id === item.id);
+    if (sample)
+      return (
+        item.platform === sample.platform &&
+        item.image === sample.image &&
+        item.watchUrl === undefined
+      );
+    const parsed = parseVideoUrl(item.watchUrl ?? "");
+    return (
+      parsed?.id === item.id &&
+      parsed.platform === item.platform &&
+      parsed.externalId === item.externalId &&
+      parsed.watchUrl === item.watchUrl &&
+      item.image === ""
+    );
+  });
+
+export const librarySchema = z
+  .object({
+    videos: z.array(storedVideoSchema).max(500),
+    savedIds: z.array(z.string().max(120)).max(500),
+  })
+  .refine(({ videos, savedIds }) => {
+    const ids = new Set(videos.map((video) => video.id));
+    return ids.size === videos.length && savedIds.every((id) => ids.has(id));
+  });
+export type Library = z.infer<typeof librarySchema>;
+export const initialLibrary: Library = {
+  videos: demoVideos,
+  savedIds: ["demo-2", "demo-5"],
+};

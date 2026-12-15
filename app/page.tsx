@@ -1,130 +1,730 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { demoTags, demoVideos, filterDemoVideos, type DemoVideo, type Platform } from "@/lib/demo-library";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
+import {
+  ArrowUpRight,
+  Bookmark,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  HelpCircle,
+  LayoutGrid,
+  LibraryBig,
+  Link2,
+  ListFilter,
+  Laptop,
+  Play,
+  Plus,
+  Search,
+  Tags,
+  Trash2,
+  X,
+} from "lucide-react";
+import {
+  addTag,
+  filterDemoVideos,
+  initialLibrary,
+  librarySchema,
+  parseVideoUrl,
+  type DemoVideo,
+  type Library,
+  type Platform,
+} from "@/lib/demo-library";
 import { messages as m } from "@/messages/zh-CN";
 
-type InfoKind = "add" | "playlists" | "channels" | "profile" | "help" | "tags";
-type DialogContent = { kind: InfoKind } | { kind: "detail"; video: DemoVideo };
+const STORAGE_KEY = "shiying.library.v1";
+const tabs = [
+  ["library", LayoutGrid],
+  ["saved", Bookmark],
+  ["added", Link2],
+] as const;
+type Tab = (typeof tabs)[number][0];
+type Panel = "help" | "index" | "edit" | "add";
 
-function Mark({ className = "" }: { className?: string }) {
-  return <svg aria-hidden="true" className={className} viewBox="0 0 32 32" fill="none"><path d="M6 8.5A2.5 2.5 0 0 1 8.5 6h15A2.5 2.5 0 0 1 26 8.5v15a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 6 23.5v-15Z" fill="currentColor"/><path d="M12 21V11l9 10V11" stroke="#fffaf3" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/><circle cx="24.5" cy="7.5" r="3.5" fill="#e27853" stroke="#fffaf3" strokeWidth="1.5"/></svg>;
-}
-
-function GridIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><rect x="3" y="3" width="5.5" height="5.5" rx="1.5" stroke="currentColor" strokeWidth="1.6"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1.5" stroke="currentColor" strokeWidth="1.6"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1.5" stroke="currentColor" strokeWidth="1.6"/><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1.5" stroke="currentColor" strokeWidth="1.6"/></svg>;
-}
-
-function BookmarkIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M5.5 4.25A1.75 1.75 0 0 1 7.25 2.5h5.5a1.75 1.75 0 0 1 1.75 1.75V17l-4.5-2.75L5.5 17V4.25Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>;
+function Brand() {
+  return (
+    <div className="brand">
+      <span>
+        <Play size={17} fill="currentColor" />
+      </span>
+      {m.brand}
+    </div>
+  );
 }
 
 export default function Home() {
+  const [stored, setStored] = useState<{
+    library: Library;
+    status: "loading" | "persistent" | "temporary";
+  }>({
+    library: initialLibrary,
+    status: "loading",
+  });
+  const { library: data, status: storageStatus } = stored;
+  const [tab, setTab] = useState<Tab>("library");
   const [query, setQuery] = useState("");
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [platform, setPlatform] = useState<Platform | "all">("all");
-  const [saved, setSaved] = useState(() => new Set(demoVideos.map((video) => video.id)));
-  const [dialogContent, setDialogContent] = useState<DialogContent>({ kind: "help" });
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const openerRef = useRef<HTMLButtonElement | null>(null);
-  const visibleVideos = filterDemoVideos(demoVideos, query, selectedTags, platform);
-  const hasFilters = query !== "" || selectedTags.length > 0 || platform !== "all";
+  const [filters, setFilters] = useState<string[]>([]);
+  const [panel, setPanel] = useState<Panel>("help");
+  const [editing, setEditing] = useState<DemoVideo>();
+  const [duplicate, setDuplicate] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let library = initialLibrary;
+    let status: typeof storageStatus = "persistent";
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) library = librarySchema.parse(JSON.parse(raw));
+    } catch {
+      status = "temporary";
+    }
+    queueMicrotask(() => setStored({ library, status }));
+
+    function keyboard(e: KeyboardEvent) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "k" &&
+        !dialog.current?.open
+      ) {
+        e.preventDefault();
+        search.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", keyboard);
+    return () => window.removeEventListener("keydown", keyboard);
+  }, []);
+
+  function update(next: Library) {
+    const validated = librarySchema.parse(next);
+    let status = storageStatus;
+    if (status !== "temporary") {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(validated));
+      } catch {
+        status = "temporary";
+      }
+    }
+    setStored({ library: validated, status });
+  }
+
+  const { videos, savedIds } = data;
+  const counts = new Map<string, number>();
+  for (const video of videos) {
+    for (const tag of video.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  const allTags = [...counts.keys()].sort(
+    (a, b) => counts.get(b)! - counts.get(a)!,
+  );
+  const lists = {
+    library: videos,
+    saved: videos.filter((video) => savedIds.includes(video.id)),
+    added: videos.filter((video) => video.watchUrl),
+  };
+  const results = filterDemoVideos(lists[tab], query, filters, platform);
+  const isFiltered = Boolean(query || filters.length || platform !== "all");
+  const chips = [...new Set([...filters, ...allTags.slice(0, 7)])];
 
   function clearFilters() {
     setQuery("");
-    setSelectedTags([]);
     setPlatform("all");
+    setFilters([]);
+  }
+
+  function navigate(nextTab: Tab) {
+    clearFilters();
+    setTab(nextTab);
+    window.scrollTo(0, 0);
   }
 
   function toggleTag(tag: string) {
-    setSelectedTags((current) => current.includes(tag) ? current.filter((item) => item !== tag) : [...current, tag]);
+    setFilters((current) =>
+      current.includes(tag)
+        ? current.filter((item) => item !== tag)
+        : [...current, tag],
+    );
+  }
+
+  function show(kind: Panel, video?: DemoVideo) {
+    setPanel(kind);
+    setEditing(video);
+    setDuplicate(false);
+    dialog.current?.showModal();
+  }
+
+  function close() {
+    dialog.current?.close();
+  }
+
+  function save(video: DemoVideo) {
+    const existing = videos.find((item) => item.id === video.id);
+    if (!editing && existing) {
+      setPanel("edit");
+      setEditing(existing);
+      setDuplicate(true);
+      return;
+    }
+
+    const nextVideos = editing
+      ? videos.map((item) => (item.id === video.id ? video : item))
+      : [video, ...videos];
+    update({ ...data, videos: nextVideos });
+    if (!editing) navigate("library");
+    else
+      setFilters((current) =>
+        current.filter((tag) =>
+          nextVideos.some((item) => item.tags.includes(tag)),
+        ),
+      );
+    close();
+  }
+
+  function remove(id: string) {
+    const nextVideos = videos.filter((video) => video.id !== id);
+    update({
+      videos: nextVideos,
+      savedIds: savedIds.filter((savedId) => savedId !== id),
+    });
+    clearFilters();
+    close();
   }
 
   function toggleSaved(id: string) {
-    setSaved((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+    update({
+      ...data,
+      savedIds: savedIds.includes(id)
+        ? savedIds.filter((item) => item !== id)
+        : [...savedIds, id],
     });
   }
 
-  function openDialog(content: DialogContent, opener: HTMLButtonElement) {
-    openerRef.current = opener;
-    setDialogContent(content);
-    dialogRef.current?.showModal();
+  function selectFromIndex(tag: string) {
+    toggleTag(tag);
+    close();
+    window.scrollTo(0, 0);
   }
 
-  const infoText = dialogContent.kind === "detail" ? null : {
-    add: [m.dialog.addTitle, m.dialog.addBody],
-    playlists: [m.dialog.playlistsTitle, m.dialog.playlistsBody],
-    channels: [m.dialog.channelsTitle, m.dialog.channelsBody],
-    profile: [m.dialog.profileTitle, m.dialog.profileBody],
-    help: [m.dialog.helpTitle, m.dialog.helpBody],
-    tags: [m.dialog.tagsTitle, m.dialog.tagsBody],
-  }[dialogContent.kind];
-
   return (
-    <main className="app-shell">
-      <aside className="sidebar">
-        <a className="brand" href="#library"><Mark className="brand-mark"/><span>{m.brand}<span className="brand-dot">.</span><small>{m.brandEnglish}</small></span></a>
-        <div className="sidebar-section">
-          <p className="sidebar-label">{m.yourSpace}</p>
-          <a className="side-link active" href="#library"><GridIcon/>{m.library}<span className="side-count">{demoVideos.length}</span></a>
-          <button className="side-link" onClick={(event) => openDialog({ kind: "playlists" }, event.currentTarget)}><BookmarkIcon/>{m.playlists}</button>
-          <button className="side-link" onClick={(event) => openDialog({ kind: "channels" }, event.currentTarget)}><span className="side-icon" aria-hidden="true">◉</span>{m.channels}</button>
-        </div>
-        <div className="sidebar-section tag-section">
-          <div className="sidebar-label-row"><p className="sidebar-label">{m.commonTags}</p><button className="tiny-add" aria-label={m.addTag} onClick={(event) => openDialog({ kind: "tags" }, event.currentTarget)}>＋</button></div>
-          {demoTags.slice(0, 4).map((tag, index) => <button className={`side-link ${selectedTags.includes(tag) ? "active" : ""}`} key={tag} aria-pressed={selectedTags.includes(tag)} onClick={() => toggleTag(tag)}><span className={`tag-color ${["coral", "blue", "green", "yellow"][index]}`}/>{tag}</button>)}
-        </div>
-        <div className="sidebar-bottom">
-          <div className="storage-note"><span className="sparkle" aria-hidden="true">✳</span><p>{m.storageNote}</p></div>
-          <button className="profile" onClick={(event) => openDialog({ kind: "profile" }, event.currentTarget)}><span className="avatar">{m.demoAvatar}</span><span><strong>{m.demoIdentity}</strong><small>{m.profile}</small></span><span className="profile-more" aria-hidden="true">···</span></button>
-        </div>
+    <>
+      <aside>
+        <Brand />
+        <nav aria-label={m.nav}>
+          {tabs.map(([name, Icon]) => (
+            <button
+              key={name}
+              aria-current={tab === name ? "page" : undefined}
+              onClick={() => navigate(name)}
+            >
+              <Icon />
+              {m[name]}
+              <small>{lists[name].length}</small>
+            </button>
+          ))}
+        </nav>
+        <section className="side-tags">
+          <h2>{m.popular}</h2>
+          {allTags.slice(0, 6).map((tag) => (
+            <button
+              key={tag}
+              aria-pressed={filters.includes(tag)}
+              onClick={() => selectFromIndex(tag)}
+            >
+              <i />
+              <span>{tag}</span>
+              <small>{counts.get(tag)}</small>
+            </button>
+          ))}
+          <button onClick={() => show("index")}>
+            <Tags />
+            {m.index}
+            <ChevronRight />
+          </button>
+        </section>
+        <button className="help" onClick={() => show("help")}>
+          <HelpCircle />
+          {m.help}
+        </button>
       </aside>
 
-      <section className="workspace" id="library">
-        <header className="topbar"><div className="breadcrumb">{m.space}<span>/</span><strong>{m.library}</strong></div><div className="topbar-actions"><button className="help-button" aria-label={m.help} onClick={(event) => openDialog({ kind: "help" }, event.currentTarget)}>?</button><button className="profile-mobile" aria-label={m.profile} onClick={(event) => openDialog({ kind: "profile" }, event.currentTarget)}>{m.demoAvatar}</button></div></header>
-        <div className="content">
-          <section className="welcome-row"><div><p className="eyebrow">{m.eyebrow}</p><h1>{m.welcomeStart}<span>{m.welcomeComma}</span><br className="mobile-break"/>{m.welcomeEnd}</h1><p className="welcome-copy">{m.welcomeCopy}</p></div><button className="add-button" aria-label={m.addVideo} onClick={(event) => openDialog({ kind: "add" }, event.currentTarget)}><span aria-hidden="true">＋</span>{m.addVideo}</button></section>
-          <p className="demo-notice">{m.demoNotice}</p>
-          <div className="search-row">
-            <label className="search-box"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><circle cx="8.75" cy="8.75" r="5.75" stroke="currentColor" strokeWidth="1.7"/><path d="m13 13 4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg><input type="search" aria-label={m.searchLabel} placeholder={m.searchPlaceholder} value={query} onChange={(event) => setQuery(event.target.value)}/></label>
-            <label className="platform-select"><span className="sr-only">{m.platformLabel}</span><select value={platform} onChange={(event) => setPlatform(event.target.value as Platform | "all")}>{(Object.keys(m.platforms) as (Platform | "all")[]).map((value) => <option key={value} value={value}>{m.platforms[value]}</option>)}</select></label>
-          </div>
-          <div className="library-toolbar"><div className="filter-pills" role="group" aria-label={m.commonTags}><button className={`filter-pill ${selectedTags.length === 0 ? "selected" : ""}`} aria-pressed={selectedTags.length === 0} onClick={() => setSelectedTags([])}>{m.allTags}</button>{demoTags.map((tag) => <button className={`filter-pill ${selectedTags.includes(tag) ? "selected" : ""}`} aria-pressed={selectedTags.includes(tag)} key={tag} onClick={() => toggleTag(tag)}>{tag}</button>)}</div></div>
-          <div className="filter-summary"><p>{m.filterHint}</p><button className="clear-button" disabled={!hasFilters} onClick={clearFilters}>{m.clearFilters}</button></div>
-          <div className="results-line" role="status"><span>{m.resultCount(visibleVideos.length, demoVideos.length)}</span><span className="results-divider" aria-hidden="true"/><span>{m.savedCount(saved.size)}</span></div>
-          {visibleVideos.length > 0 ? <section className="video-grid" aria-label={m.listLabel}>{visibleVideos.map((video) => (
-            <article className="video-card" key={video.id}>
-              <button className="video-cover" onClick={(event) => openDialog({ kind: "detail", video }, event.currentTarget)} aria-label={m.openDetails(video.title)} style={{ backgroundImage: `linear-gradient(180deg, transparent 40%, rgba(22, 24, 20, .6)), url("${video.image}")` }}>
-                <span className="platform-badge">{m.platformBadges[video.platform]}</span><span className="duration">{video.duration}</span><span className="image-notice">{m.imageNotice}</span><span className="play-button" aria-hidden="true">↗</span>
-              </button>
-              <div className="video-info"><div className="video-heading"><div className="video-text"><h2><button className="title-button" onClick={(event) => openDialog({ kind: "detail", video }, event.currentTarget)}>{video.title}</button></h2><p>{video.creator}<span className="meta-dot">·</span>{m.platforms[video.platform]}</p></div><button className={`icon-button save-button ${saved.has(video.id) ? "is-saved" : ""}`} aria-pressed={saved.has(video.id)} aria-label={saved.has(video.id) ? m.unsaveVideo(video.title) : m.saveVideo(video.title)} onClick={() => toggleSaved(video.id)}><BookmarkIcon/></button></div><div className="tag-list">{video.tags.map((tag) => <button className={`tag ${selectedTags.includes(tag) ? "selected" : ""}`} aria-pressed={selectedTags.includes(tag)} onClick={() => toggleTag(tag)} key={tag}>{tag}</button>)}</div></div>
-            </article>
-          ))}</section> : <section className="empty-state"><GridIcon/><h2>{m.emptyTitle}</h2><p>{m.emptyLibrary}</p><button className="add-button" onClick={clearFilters}>{m.clearFilters}</button></section>}
-          {visibleVideos.length > 0 && <div className="load-more"><span/>{m.endOfList}<span/></div>}
-          <footer className="footer-note">{m.footer}<span aria-hidden="true">✳</span></footer>
-        </div>
-      </section>
+      <main>
+        <header>
+          <Brand />
+          <label className="search">
+            <Search />
+            <input
+              ref={search}
+              type="search"
+              aria-label={m.search}
+              placeholder={m.search}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <kbd>Ctrl K</kbd>
+          </label>
+          <button className="local" onClick={() => show("help")}>
+            <Laptop />
+            {m.local}
+          </button>
+          <button className="primary" onClick={() => show("add")}>
+            <Plus />
+            {m.add}
+          </button>
+        </header>
 
-      <nav className="mobile-nav" aria-label={m.mainNavigation}>
-        <a className="mobile-nav-active" href="#library"><GridIcon/><span>{m.mobile.library}</span></a>
-        <button onClick={(event) => openDialog({ kind: "playlists" }, event.currentTarget)}><BookmarkIcon/><span>{m.mobile.playlists}</span></button>
-        <button onClick={(event) => openDialog({ kind: "add" }, event.currentTarget)}><span className="mobile-add" aria-hidden="true">＋</span><span>{m.mobile.add}</span></button>
-        <button onClick={(event) => openDialog({ kind: "channels" }, event.currentTarget)}><span className="side-icon" aria-hidden="true">◉</span><span>{m.mobile.channels}</span></button>
-        <button onClick={(event) => openDialog({ kind: "profile" }, event.currentTarget)}><span className="avatar mobile-avatar" aria-hidden="true">{m.demoAvatar}</span><span>{m.mobile.profile}</span></button>
+        {storageStatus === "temporary" && (
+          <p className="storage-warning" role="alert">
+            {m.failed}
+          </p>
+        )}
+        <div className="heading">
+          <h1>{m[tab]}</h1>
+          <span role="status">{m.count(results.length)}</span>
+          <label className="platform">
+            <ListFilter />
+            <select
+              aria-label={m.platform}
+              value={platform}
+              onChange={(e) => setPlatform(e.target.value as Platform | "all")}
+            >
+              {Object.entries(m.platforms).map(([key, title]) => (
+                <option key={key} value={key}>
+                  {title}
+                </option>
+              ))}
+            </select>
+            <ChevronDown />
+          </label>
+        </div>
+        <div className="filters">
+          <div className="chips" role="group" aria-label={m.selectTags}>
+            <button
+              aria-pressed={!filters.length}
+              onClick={() => setFilters([])}
+            >
+              {m.all}
+            </button>
+            {chips.map((tag) => (
+              <button
+                key={tag}
+                aria-pressed={filters.includes(tag)}
+                onClick={() => toggleTag(tag)}
+              >
+                {tag}
+              </button>
+            ))}
+          </div>
+          <button
+            className="index"
+            aria-label={m.index}
+            onClick={() => show("index")}
+          >
+            <Tags />
+          </button>
+        </div>
+        {isFiltered && (
+          <div className="summary">
+            <span>{filters.length > 1 ? m.and : filters[0]}</span>
+            <button onClick={clearFilters}>
+              <X />
+              {m.clear}
+            </button>
+          </div>
+        )}
+
+        <section className="grid-v" aria-label={m[tab]}>
+          {results.map((video) => {
+            const saved = savedIds.includes(video.id);
+            return (
+              <article key={video.id}>
+                <button
+                  className={`cover ${video.platform}`}
+                  onClick={() => show("edit", video)}
+                  aria-label={m.detail(video.title)}
+                  style={
+                    video.image
+                      ? { backgroundImage: `url("${video.image}")` }
+                      : {}
+                  }
+                >
+                  {!video.image && <Link2 size={36} />}
+                  <span className="badge">
+                    <span
+                      className={video.platform === "youtube" ? "yt" : "bili"}
+                    >
+                      {video.platform === "youtube" ? (
+                        <Play fill="currentColor" />
+                      ) : (
+                        <svg aria-hidden="true" viewBox="0 0 24 24">
+                          <path
+                            d="m6 2 4 4m8-4-4 4M5 6h14q3 0 3 3v10q0 2-3 2H5q-3 0-3-2V9q0-3 3-3Zm3 6v3m8-3v3"
+                            stroke="currentColor"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                            fill="none"
+                          />
+                        </svg>
+                      )}
+                    </span>
+                    {m.platforms[video.platform]}
+                  </span>
+                  <span className="duration">{video.duration || m.link}</span>
+                </button>
+                <div className="title">
+                  <button onClick={() => show("edit", video)}>
+                    {video.title}
+                  </button>
+                  <button
+                    className="bookmark"
+                    aria-label={(saved ? m.unbookmark : m.bookmark)(
+                      video.title,
+                    )}
+                    aria-pressed={saved}
+                    onClick={() => toggleSaved(video.id)}
+                  >
+                    <Bookmark fill={saved ? "currentColor" : "none"} />
+                  </button>
+                </div>
+                <p className="creator">
+                  {video.creator || video.externalId}
+                  {!video.watchUrl && ` · ${m.demo}`}
+                </p>
+                <div className="card-tags">
+                  {video.tags.slice(0, 3).map((tag) => (
+                    <button
+                      key={tag}
+                      aria-pressed={filters.includes(tag)}
+                      onClick={() => toggleTag(tag)}
+                    >
+                      {tag}
+                    </button>
+                  ))}
+                  <button
+                    className="tag-add"
+                    aria-label={`${m.tags}：${video.title}`}
+                    onClick={() => show("edit", video)}
+                  >
+                    <Plus />
+                    {video.tags.length > 3 ? video.tags.length - 3 : null}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </section>
+        {!results.length && (
+          <section className="empty">
+            <LibraryBig />
+            <h2>{isFiltered ? m.empty : m.start}</h2>
+            <p>
+              {isFiltered
+                ? m.emptyHint
+                : tab === "saved"
+                  ? m.favoriteHint
+                  : m.addedHint}
+            </p>
+            <button
+              className="primary"
+              onClick={() =>
+                isFiltered
+                  ? clearFilters()
+                  : tab === "saved"
+                    ? navigate("library")
+                    : show("add")
+              }
+            >
+              {isFiltered ? m.clear : tab === "saved" ? m.library : m.add}
+            </button>
+          </section>
+        )}
+      </main>
+
+      <nav className="mobile" aria-label={m.nav}>
+        {[LayoutGrid, Bookmark, Plus, Tags, HelpCircle].map((Icon, index) => (
+          <button
+            key={index}
+            aria-current={
+              (index === 0 && tab === "library") ||
+              (index === 1 && tab === "saved")
+                ? "page"
+                : undefined
+            }
+            onClick={() =>
+              [
+                () => navigate("library"),
+                () => navigate("saved"),
+                () => show("add"),
+                () => show("index"),
+                () => show("help"),
+              ][index]()
+            }
+          >
+            <Icon />
+            {m.mobile[index]}
+          </button>
+        ))}
       </nav>
 
-      <dialog ref={dialogRef} className="library-dialog" aria-labelledby="dialog-title" aria-describedby="dialog-description" onClose={() => { if (openerRef.current?.isConnected) openerRef.current.focus(); }}>
-        <div className="dialog-header"><p className="eyebrow">{m.space}</p><button className="dialog-close" autoFocus aria-label={m.dialog.close} onClick={() => dialogRef.current?.close()}>×</button></div>
-        {dialogContent.kind === "detail" ? <>
-          <p className="dialog-kicker">{m.dialog.detailTitle}</p><h2 id="dialog-title">{dialogContent.video.title}</h2><p id="dialog-description">{m.dialog.detailNotice}</p>
-          <dl className="detail-metadata"><div><dt>{m.dialog.channel}</dt><dd>{dialogContent.video.creator}</dd></div><div><dt>{m.dialog.platform}</dt><dd>{m.platforms[dialogContent.video.platform]}</dd></div><div><dt>{m.dialog.duration}</dt><dd>{dialogContent.video.duration}</dd></div><div><dt>{m.dialog.tags}</dt><dd>{dialogContent.video.tags.join(" · ")}</dd></div></dl>
-          <p className="dialog-session-note">{m.dialog.sessionNote}</p><div className="dialog-actions"><button className="secondary-button" onClick={() => dialogRef.current?.close()}>{m.dialog.close}</button><button className="add-button" aria-pressed={saved.has(dialogContent.video.id)} onClick={() => toggleSaved(dialogContent.video.id)}>{saved.has(dialogContent.video.id) ? m.unsave : m.save}</button></div>
-        </> : <><h2 id="dialog-title">{infoText?.[0]}</h2><p id="dialog-description">{infoText?.[1]}</p><div className="dialog-actions"><button className="secondary-button" onClick={() => dialogRef.current?.close()}>{dialogContent.kind === "add" ? m.dialog.cancel : m.dialog.understood}</button></div></>}
+      <dialog
+        ref={dialog}
+        aria-labelledby="panel-title"
+        onClose={() => {
+          setPanel("help");
+          setEditing(undefined);
+        }}
+      >
+        <div className="dialog-head">
+          <h2 id="panel-title">
+            {panel === "index"
+              ? m.index
+              : panel === "help"
+                ? m.localHelp
+                : m[panel]}
+          </h2>
+          <button autoFocus aria-label={m.close} onClick={close}>
+            <X />
+          </button>
+        </div>
+        {panel === "help" ? (
+          <>
+            <p>{m.localText}</p>
+            <p>{m.helpText}</p>
+            <p>{m.examples}</p>
+            <button
+              className="secondary"
+              onClick={() => {
+                navigate("added");
+                close();
+              }}
+            >
+              {m.added}
+              <ChevronRight />
+            </button>
+          </>
+        ) : panel === "index" ? (
+          <>
+            <p>{m.and}</p>
+            <div className="tag-index">
+              {allTags.map((tag) => (
+                <button
+                  key={tag}
+                  aria-pressed={filters.includes(tag)}
+                  onClick={() => selectFromIndex(tag)}
+                >
+                  {tag}
+                  <small>{counts.get(tag)}</small>
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <Editor
+            key={editing?.id ?? "new"}
+            video={editing}
+            tags={allTags}
+            duplicate={duplicate}
+            full={videos.length >= 500}
+            onSave={save}
+            onRemove={remove}
+            close={close}
+          />
+        )}
       </dialog>
-    </main>
+    </>
+  );
+}
+
+type EditorProps = {
+  video?: DemoVideo;
+  tags: string[];
+  duplicate: boolean;
+  full: boolean;
+  onSave: (video: DemoVideo) => void;
+  onRemove: (id: string) => void;
+  close: () => void;
+};
+
+function Editor({
+  video,
+  tags,
+  duplicate,
+  full,
+  onSave,
+  onRemove,
+  close,
+}: EditorProps) {
+  const [url, setUrl] = useState("");
+  const [title, setTitle] = useState(video?.title ?? "");
+  const [draft, setDraft] = useState(video?.tags ?? []);
+  const [input, setInput] = useState("");
+  const [error, setError] = useState("");
+  const [confirm, setConfirm] = useState(false);
+
+  function insert(value: string) {
+    const next = addTag(draft, value, tags);
+    if (!next) {
+      setError(m.tagError);
+      return;
+    }
+    setError("");
+    setDraft(next);
+    setInput("");
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const parsed = video ?? parseVideoUrl(url);
+    if (!parsed) {
+      setError(m.invalid);
+      return;
+    }
+    if (!video && full) {
+      setError(m.limit);
+      return;
+    }
+    const selected = input.trim() ? addTag(draft, input, tags) : draft;
+    if (!selected) {
+      setError(m.tagError);
+      return;
+    }
+    onSave({
+      creator: "",
+      duration: "",
+      image: "",
+      ...parsed,
+      title: title.trim() || parsed.externalId || video!.title,
+      tags: selected,
+    });
+  }
+
+  return (
+    <form onSubmit={submit}>
+      {duplicate && <p role="status">{m.duplicate}</p>}
+      {video ? (
+        video.watchUrl ? (
+          <a href={video.watchUrl} target="_blank" rel="noopener noreferrer">
+            {m.watch}
+            <ArrowUpRight />
+          </a>
+        ) : (
+          <p>
+            {video.creator} · {video.duration} · {m.demo}
+          </p>
+        )
+      ) : (
+        <label>
+          {m.url}
+          <input
+            required
+            maxLength={2048}
+            inputMode="url"
+            placeholder="https://…"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <small>{m.inputHint}</small>
+        </label>
+      )}
+      <label>
+        {m.title}
+        <input
+          maxLength={120}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder={m.optional}
+        />
+      </label>
+      <fieldset>
+        <legend>{m.tags}</legend>
+        <div className="selected">
+          {draft.map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              aria-label={m.removeTag(tag)}
+              onClick={() => setDraft(draft.filter((item) => item !== tag))}
+            >
+              {tag}
+              <X />
+            </button>
+          ))}
+        </div>
+        <div className="entry">
+          <input
+            aria-label={m.newTag}
+            placeholder={m.newTag}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e: ReactKeyboardEvent<HTMLInputElement>) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                insert(input);
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="secondary"
+            disabled={!input.trim()}
+            onClick={() => insert(input)}
+          >
+            {m.insert}
+          </button>
+        </div>
+        <div className="suggestions">
+          {tags
+            .filter(
+              (tag) =>
+                !draft.includes(tag) &&
+                tag.toLowerCase().includes(input.trim().toLowerCase()),
+            )
+            .slice(0, 6)
+            .map((tag) => (
+              <button type="button" key={tag} onClick={() => insert(tag)}>
+                <Plus />
+                {tag}
+              </button>
+            ))}
+        </div>
+      </fieldset>
+      {error && <p role="alert">{error}</p>}
+      <div className="actions">
+        {video && (
+          <button
+            type="button"
+            aria-label={m.remove}
+            className="delete"
+            onClick={() => setConfirm(true)}
+          >
+            <Trash2 />
+          </button>
+        )}
+        <button type="button" className="secondary" onClick={close}>
+          {m.cancel}
+        </button>
+        <button type="submit" className="primary">
+          <Check />
+          {m.save}
+        </button>
+      </div>
+      {confirm && (
+        <div className="actions">
+          <span>{m.confirm}</span>
+          <button
+            className="delete"
+            type="button"
+            onClick={() => onRemove(video!.id)}
+          >
+            {m.remove}
+          </button>
+        </div>
+      )}
+    </form>
   );
 }

@@ -10,7 +10,9 @@ cp .env.example .env.local
 npm run dev
 ```
 
-当前主页是可独立浏览的界面原型。接入 Supabase 前，可不配置环境变量运行；服务端集成完成后，将对应 Supabase URL 和 key 填入 `.env.local`。
+当前版本是 Next.js 静态导出的交互式本机视频库，支持 YouTube 视频、Shorts、B 站 BV 长链接，编辑标签、搜索、AND 筛选、平台筛选和收藏。新增链接可到原站打开；不会联网抓取元数据或制作预览，标题需要手动填写。新增链接、标签与收藏写入当前浏览器的 `localStorage`，不上传服务器、不跨设备同步，也没有多用户隔离。清理浏览器站点数据会删除本机记录。六条示例及其意境配图为虚构内容。
+
+开发预览无需配置环境变量。连接 Supabase Auth/RLS、跨设备同步、服务器端元数据服务或定时任务后，再切换到 Fugue 的 Node.js 服务部署模式。
 
 ## 环境变量
 
@@ -27,9 +29,18 @@ npm run dev
 ```bash
 npm run lint
 npm run typecheck
+npm test
 npm run build
 ```
 
-部署目标为 Fugue，由其提供应用域名。预览资源初始请求计划为 250m CPU / 512 MiB，限额 1000m CPU / 1024 MiB，后续按实际用量调整。Supabase 项目需单独创建并在 SQL Editor 执行 `supabase/migrations` 下的迁移。
+使用 Node.js 22.21 或更高版本。构建后运行 `npm start` 即可在 http://127.0.0.1:4183 预览导出的站点。
+
+## 发布到 Fugue
+
+登录 Fugue 后，在构建通过的工作区执行以下命令更新[预览站点](https://video-tags.fugue.pro)。平台自动分配 CPU 和内存。当前版本只上传 `out/`，无需 Supabase 项目或密钥。
+
+```bash
+fugue deploy ./out --app video-tags --build static-site --wait
+```
 
 架构决策见 [`docs/architecture-decisions.md`](docs/architecture-decisions.md)。

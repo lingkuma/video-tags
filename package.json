@@ -5,16 +5,20 @@
   "scripts": {
     "dev": "next dev",
     "build": "cross-env NODE_ENV=production next build --webpack",
-    "start": "next start",
+    "start": "serve out --no-clipboard --listen tcp://127.0.0.1:4183",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
+    "lucide-react": "^1.92.0",
     "next": "16.5.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
@@ -22,7 +26,8 @@
     "cross-env": "^10.1.0",
     "eslint": "^9",
     "eslint-config-next": "16.5.1",
-    "@tailwindcss/postcss": "^4.3.3",
+    "prettier": "^3.10.3",
+    "serve": "^14.2.8",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   }

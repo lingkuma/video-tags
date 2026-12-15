@@ -33,7 +33,10 @@ These decisions resolve open implementation details in `Task.md`. The task file 
 ## Deployment and operations
 
 - Deploy the application to Fugue; use the platform-provided domain. Do not add a Vercel deployment workflow unless requested later.
-- Start the preview at 250m CPU / 512 MiB memory requested, with 1000m CPU / 1024 MiB memory limits, if supported by the selected Fugue runtime. Observe actual usage before changing the requests; raise the memory limit if Next.js runtime or future features show pressure.
+- Deploy the current UI prototype as a Next.js static export (`out/`) with Fugue's `static-site` strategy. The Fugue buildpack builder currently fails to start a container on its cgroup v2 host; the static-site path completed and serves the app.
+- Let Fugue's automatic right-sizing policy manage CPU and memory. Do not set explicit resource requests or limits unless Fugue allows tenant-level overrides; its current app resource policy is platform-managed.
+- The present preview intentionally stores personal edits in browser `localStorage` only. Treat it as a single-browser prototype, not an account, synchronized, or private-data service. Use Supabase Auth and RLS before adding any shared/personal server persistence.
+- When server-side features such as Supabase Auth callbacks, protected API routes, cron handlers, or server-only provider keys are added, switch the service to a Node.js runtime build and re-check resource sizing.
 - Use GitHub Actions for hourly polling unless Fugue's scheduled job feature is explicitly configured. The poll endpoint remains protected by `CRON_SECRET` and is safe to invoke more than once.
 - Supabase remains the managed database/auth provider. No database or service credentials are stored in the repository; `.env.local` is ignored and `.env.example` contains names only.
 
