@@ -98,7 +98,13 @@ export function Account({
     if (mode !== "logout") void submit(mode, new FormData(event.currentTarget));
   }
 
-  const trigger = ready ? (user ? m.account : m.login) : m.checking;
+  const trigger = !ready
+    ? m.checking
+    : mode === "reset"
+      ? m.title.reset
+      : user
+        ? m.account
+        : m.login;
   return (
     <>
       <button

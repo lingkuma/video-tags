@@ -16,7 +16,7 @@ export const authMessages = {
   update: "保存新密码",
   progress: "处理中…",
   close: "关闭",
-  syncing: "正在保存，请稍后再退出。",
+  syncing: "有更改尚未保存。请先处理视频库的同步提示，再退出登录。",
   title: {
     login: "登录拾影",
     signup: "注册拾影",
