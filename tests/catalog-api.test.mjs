@@ -1,0 +1,192 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createClient } from "@supabase/supabase-js";
+import { demoVideos, parseVideoUrl } from "../lib/demo-library.ts";
+import {
+  getCatalogProfile,
+  loadCatalog,
+  publishWork,
+  removeWork,
+} from "../lib/supabase/catalog.ts";
+
+function mockRpc(handler) {
+  return createClient("https://example.supabase.co", "sb_publishable_mock", {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+    global: {
+      fetch: async (url, request) =>
+        handler(
+          new URL(url).pathname.replace("/rest/v1/rpc/", ""),
+          JSON.parse(request.body),
+        ),
+    },
+  });
+}
+
+const row = {
+  work_id: "youtube-a-b_1970ABC",
+  title: "Title",
+  creator: "作者",
+  tags: ["雨声"],
+  mine: true,
+  uploader: "松林海獭·0090",
+  image: "",
+};
+const work = {
+  ...parseVideoUrl("https://youtu.be/a-b_1970ABC"),
+  title: row.title,
+  creator: row.creator,
+  tags: row.tags,
+  image: "",
+  duration: "",
+};
+
+test("loads ordered pages of work, deduplicates page overlap and maps only returned demos", async () => {
+  const offsets = [];
+  const client = mockRpc((name, { p_offset, p_limit }) => {
+    assert.equal(name, "read_catalog");
+    offsets.push(p_offset);
+    if (p_offset === 0)
+      return Response.json([
+        row,
+        ...Array.from({ length: p_limit - 1 }, (_, index) => ({
+          ...row,
+          work_id: "youtube-" + String(index).padStart(11, "0"),
+        })),
+      ]);
+    assert.equal(p_offset, p_limit);
+    return Response.json([
+      { ...row, title: "Duplicate" },
+      { work_id: "demo-2", title: "", creator: "", tags: [], mine: false },
+      { ...row, work_id: "bilibili-BV17x411w7KC", mine: false, uploader: null },
+    ]);
+  });
+  const results = await loadCatalog(client);
+  assert.equal(offsets.length, 2);
+  assert.equal(results.length, offsets[1] + 2);
+  assert.deepEqual(results[0], {
+    video: work,
+    mine: true,
+    uploader: row.uploader,
+  });
+  assert.deepEqual(results.at(-2), {
+    video: demoVideos[1],
+    mine: false,
+    uploader: null,
+  });
+  assert.equal(
+    results.at(-1).video.watchUrl,
+    "https://www.bilibili.com/video/BV17x411w7KC",
+  );
+  assert.equal(results.at(-1).uploader, null);
+});
+
+test("keeps validated Bilibili covers on read and publish", async () => {
+  const image = "https://i2.hdslb.com/bfs/archive/cover_1-x.webp";
+  const client = mockRpc((name, body) => {
+    if (name === "read_catalog") {
+      return Response.json([
+        { ...row, work_id: "bilibili-BV17x411w7KC", image },
+      ]);
+    }
+    assert.equal(name, "publish_work");
+    assert.equal(body.p_image, image);
+    assert.equal(body.p_platform, "bilibili");
+    return Response.json(true);
+  });
+  const [{ video }] = await loadCatalog(client);
+  assert.equal(video.image, image);
+  assert.equal(await publishWork(client, video), true);
+});
+
+test("rejects malformed rows and foreign images instead of accepting unsafe links", async () => {
+  for (const item of [
+    { ...row, work_id: "demo-9" },
+    { ...row, work_id: "youtube-bad" },
+    { ...row, mine: "false" },
+    { ...row, title: " " },
+    { ...row, tags: ["!"].concat(Array(20).fill("a")) },
+    {
+      ...row,
+      work_id: "bilibili-BV17x411w7KC",
+      image: "https://example.org/cover.jpg",
+    },
+  ]) {
+    await assert.rejects(loadCatalog(mockRpc(() => Response.json([item]))), {
+      name: "ZodError",
+    });
+  }
+});
+
+test("publishes only validated metadata, preserving the duplicate response", async () => {
+  for (const inserted of [true, false]) {
+    const client = mockRpc((name, body) => {
+      assert.equal(name, "publish_work");
+      assert.deepEqual(body, {
+        p_platform: "youtube",
+        p_external_id: work.externalId,
+        p_title: work.title,
+        p_creator: work.creator,
+        p_tags: work.tags,
+        p_image: "",
+      });
+      return Response.json(inserted);
+    });
+    assert.equal(
+      await publishWork(client, { ...work, admin: true, uploader: "ignored" }),
+      inserted,
+    );
+  }
+});
+
+test("refuses samples for publication, invalid ID removals and mismatched watch URLs", async () => {
+  let calls = 0;
+  const client = mockRpc(() => {
+    calls++;
+    return Response.json(true);
+  });
+  await assert.rejects(publishWork(client, demoVideos[0]), {
+    name: "ZodError",
+  });
+  await assert.rejects(
+    publishWork(client, { ...work, watchUrl: "https://example.org" }),
+    { name: "ZodError" },
+  );
+  await assert.rejects(removeWork(client, "demo-0"), { name: "ZodError" });
+  assert.equal(calls, 0);
+});
+
+test("loads administrator and nickname separately and only sends the removal ID", async () => {
+  for (const nickname of [null, row.uploader]) {
+    const client = mockRpc((name, body) => {
+      if (name === "catalog_admin") return Response.json(true);
+      if (name === "my_nickname") return Response.json(nickname);
+      assert.equal(name, "remove_work");
+      assert.deepEqual(body, { p_work_id: "demo-6" });
+      return new Response(null, { status: 204 });
+    });
+    assert.deepEqual(await getCatalogProfile(client), {
+      admin: true,
+      nickname: nickname ?? "",
+    });
+    await removeWork(client, "demo-6");
+  }
+});
+
+test("preserves Supabase error codes for UI recovery", async () => {
+  for (const [operation, code, status] of [
+    [loadCatalog, "PGRST202", 404],
+    [getCatalogProfile, "42501", 403],
+    [(client) => publishWork(client, work), "PT410", 410],
+    [(client) => publishWork(client, work), "PT429", 429],
+    [(client) => removeWork(client, work.id), "42501", 403],
+  ]) {
+    const client = mockRpc(() =>
+      Response.json({ message: "Rejected", code }, { status }),
+    );
+    await assert.rejects(operation(client), { code });
+  }
+});
