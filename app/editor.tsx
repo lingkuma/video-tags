@@ -4,9 +4,11 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { ArrowUpRight, Trash2, Check, Plus, X } from "lucide-react";
+import { ArrowUpRight, Check, Plus, X } from "lucide-react";
 import { addTag, parseVideoUrl, type DemoVideo } from "@/lib/demo-library";
 import { fetchYoutubeMetadata, youtubeCover } from "@/lib/youtube";
+import { fetchBilibiliMetadata } from "@/lib/bilibili";
+import { editorMessages } from "@/messages/editor";
 import { messages as m } from "@/messages/zh-CN";
 
 type EditorProps = {
@@ -16,7 +18,9 @@ type EditorProps = {
   full: boolean;
   existing: Map<string, DemoVideo>;
   onSave: (video: DemoVideo) => void;
-  onRemove: (id: string) => void;
+  publicMode?: boolean;
+  busy?: boolean;
+  publishError?: string;
   close: () => void;
 };
 
@@ -27,7 +31,9 @@ export function Editor({
   full,
   existing,
   onSave,
-  onRemove,
+  publicMode = false,
+  busy = false,
+  publishError,
   close,
 }: EditorProps) {
   const [url, setUrl] = useState("");
@@ -35,33 +41,43 @@ export function Editor({
   const [creator, setCreator] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const target = video ?? parseVideoUrl(url);
-  const id =
-    target?.platform === "youtube" && target.watchUrl
-      ? target.externalId
-      : undefined;
+  const platform = target?.platform;
+  const id = target?.watchUrl ? target.externalId : undefined;
   const [result, setResult] = useState<{
     id: string;
     attempt: number;
-    info?: { title: string; creator: string };
+    info?: { title: string; creator: string; image?: string };
   }>();
+  const missingTitle =
+    !video?.title || video.title === id || video.title === m.untitled;
   const lookup = Boolean(
-    id && (attempt || !video || !video.creator || video.title === id),
+    id &&
+    (attempt ||
+      missingTitle ||
+      !video?.creator?.trim() ||
+      (platform === "bilibili" && !video.image)),
   );
   const pending = lookup && (result?.id !== id || result?.attempt !== attempt);
   const info = !pending && id && result?.id === id ? result.info : undefined;
   const displayTitle =
     title ??
-    (video && video.title !== id
+    (video && !missingTitle
       ? video.title
       : (info?.title ?? video?.title ?? ""));
-  const displayCreator = creator ?? (video?.creator || info?.creator || "");
+  const displayCreator =
+    creator ?? (video?.creator.trim() || info?.creator || "");
+  const image = video?.image || info?.image || "";
+  const preview = id && platform === "youtube" ? youtubeCover(id) : image;
 
   useEffect(() => {
     if (!id || !lookup) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const metadata = await fetchYoutubeMetadata(id, controller.signal);
+        const metadata =
+          platform === "bilibili"
+            ? await fetchBilibiliMetadata(id, controller.signal)
+            : await fetchYoutubeMetadata(id, controller.signal);
         if (!controller.signal.aborted)
           setResult({ id, attempt, info: metadata });
       } catch {
@@ -72,11 +88,10 @@ export function Editor({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [id, lookup, attempt]);
+  }, [id, platform, lookup, attempt]);
   const [draft, setDraft] = useState(video?.tags ?? []);
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
-  const [confirm, setConfirm] = useState(false);
 
   function insert(value: string) {
     const next = addTag(draft, value, tags);
@@ -91,13 +106,13 @@ export function Editor({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || busy) return;
     const parsed = target;
     if (!parsed) {
       setError(m.invalid);
       return;
     }
-    if (!video && full && !existing.has(parsed.id)) {
+    if (!publicMode && !video && full && !existing.has(parsed.id)) {
       setError(m.limit);
       return;
     }
@@ -106,10 +121,11 @@ export function Editor({
       setError(m.tagError);
       return;
     }
+    setError("");
     onSave({
       duration: "",
-      image: "",
       ...parsed,
+      image,
       creator: displayCreator.trim(),
       title:
         displayTitle.trim() || parsed.externalId || video?.title || m.untitled,
@@ -118,7 +134,8 @@ export function Editor({
   }
 
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={submit} aria-busy={busy}>
+      {publicMode && <p>{editorMessages.publicNotice}</p>}
       {duplicate && <p role="status">{m.duplicate}</p>}
       {video ? (
         video.watchUrl ? (
@@ -136,21 +153,34 @@ export function Editor({
           {m.url}
           <input
             required
+            disabled={busy}
             maxLength={2048}
             inputMode="url"
             placeholder="https://…"
             value={url}
-            onChange={(e) => setUrl(e.target.value)}
+            onChange={(e) => {
+              setUrl(e.target.value);
+              setError("");
+            }}
           />
           <small>{m.inputHint}</small>
         </label>
       )}
       {target && (
         <div className="import-preview">
-          {id && (
-            <div
+          {id && preview && (
+            // Keep the original media URL and suppress the referring page on both platforms.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={preview}
               className="thumb-preview"
-              style={{ backgroundImage: 'url("' + youtubeCover(id) + '")' }}
+              style={{ objectFit: "cover" }}
+              alt=""
+              referrerPolicy="no-referrer"
+              src={preview}
+              onError={(event) => {
+                event.currentTarget.hidden = true;
+              }}
             />
           )}
           <div>
@@ -162,14 +192,18 @@ export function Editor({
                 {pending
                   ? m.fetching
                   : info
-                    ? m.fetched
+                    ? editorMessages.fetched(m.platforms[target.platform])
                     : lookup
-                      ? m.fetchFailed
+                      ? editorMessages.readFailed
                       : ""}
               </p>
             )}
             {id && lookup && !pending && !info && (
-              <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+              <button
+                disabled={busy}
+                type="button"
+                onClick={() => setAttempt((n) => n + 1)}
+              >
                 {m.retry}
               </button>
             )}
@@ -180,6 +214,7 @@ export function Editor({
         {m.title}
         <input
           maxLength={120}
+          disabled={busy}
           value={displayTitle}
           onChange={(e) => setTitle(e.target.value)}
           placeholder={m.optional}
@@ -189,12 +224,13 @@ export function Editor({
         {m.author}
         <input
           maxLength={120}
+          disabled={busy}
           value={displayCreator}
           placeholder={m.authorHint}
           onChange={(e) => setCreator(e.target.value)}
         />
       </label>
-      <fieldset>
+      <fieldset disabled={busy}>
         <legend>{m.tags}</legend>
         <div className="selected">
           {draft.map((tag) => (
@@ -247,38 +283,25 @@ export function Editor({
             ))}
         </div>
       </fieldset>
-      {error && <p role="alert">{error}</p>}
+      {(error || publishError) && <p role="alert">{error || publishError}</p>}
       <div className="actions">
-        {video && (
-          <button
-            type="button"
-            aria-label={m.remove}
-            className="delete"
-            onClick={() => setConfirm(true)}
-          >
-            <Trash2 />
-          </button>
-        )}
-        <button type="button" className="secondary" onClick={close}>
+        <button
+          disabled={busy}
+          type="button"
+          className="secondary"
+          onClick={close}
+        >
           {m.cancel}
         </button>
-        <button type="submit" disabled={pending} className="primary">
+        <button type="submit" disabled={pending || busy} className="primary">
           <Check />
-          {m.save}
+          {publicMode
+            ? busy
+              ? editorMessages.publishing
+              : editorMessages.publish
+            : m.save}
         </button>
       </div>
-      {confirm && (
-        <div className="actions">
-          <span>{m.confirm}</span>
-          <button
-            className="delete"
-            type="button"
-            onClick={() => onRemove(video!.id)}
-          >
-            {m.remove}
-          </button>
-        </div>
-      )}
     </form>
   );
 }
