@@ -1,5 +1,25 @@
--- Run on a test database with the migrations applied. Everything rolls back.
+-- Run on a test database with migrations 0001 through 0004. Everything rolls back.
 begin;
+
+-- 0001 originally granted column access. Check column grants as well as RLS
+-- so restoring either path unintentionally is caught by this test.
+do $$
+declare
+  client_role text;
+begin
+  foreach client_role in array array['anon', 'authenticated'] loop
+    if has_any_column_privilege(client_role, 'public.profiles', 'SELECT, INSERT, UPDATE')
+      or has_table_privilege(client_role, 'public.profiles', 'DELETE, TRUNCATE') then
+      raise exception 'Unexpected direct profile grant for %', client_role;
+    end if;
+  end loop;
+  if not (select relrowsecurity from pg_class where oid = 'public.profiles'::regclass)
+    or exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profiles'
+      and roles && array['public','anon','authenticated']::name[]) then
+    raise exception 'Profiles must deny direct client access by default';
+  end if;
+end;
+$$;
 
 insert into auth.users (id) values
   ('d0010000-0000-0000-0000-000000000001'),
@@ -29,13 +49,25 @@ declare
   private_tag uuid;
   folder uuid;
   playlist uuid;
-  affected integer;
 begin
-  update public.profiles set display_name = 'RLS Test Owner' where id = actor;
-  get diagnostics affected = row_count;
-  if affected <> 1 then raise exception 'Signup should create an editable profile'; end if;
-  update public.profiles set display_name = 'Wrong owner' where id = other_actor;
-  if found then raise exception 'Another profile should not be editable'; end if;
+  if nullif(public.my_nickname(), '') is null or public.catalog_admin() is distinct from false then
+    raise exception 'Signup should create a named, non-administrator profile';
+  end if;
+  begin
+    perform display_name from public.profiles;
+    raise exception 'Profile names should be accessed through authorized RPCs only';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.profiles set display_name = 'RLS Test Owner' where id = actor;
+    raise exception 'Direct profile changes should be forbidden even for the owner';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.profiles set display_name = 'Wrong owner' where id = other_actor;
+    raise exception 'Another profile should not be editable';
+  exception when insufficient_privilege then null;
+  end;
   begin
     update public.profiles set is_admin = true where id = actor;
     raise exception 'A user should not be able to make themselves an admin';
@@ -169,12 +201,16 @@ declare
   private_tag uuid := current_setting('video_tags_test.private_tag')::uuid;
 begin
   if not exists (select 1 from public.videos where external_id = 'rls-test-video')
-    or not exists (select 1 from public.profiles where display_name = 'RLS Test Owner')
     or not exists (select 1 from public.public_tag_counts where tag_id = public_tag and tagging_count = 2)
     or exists (select 1 from public.public_tag_counts where tag_id = private_tag)
   then
-    raise exception 'Visitors should see the catalogue, display names and public counts only';
+    raise exception 'Visitors should see the catalogue and public counts only';
   end if;
+  begin
+    perform display_name from public.profiles;
+    raise exception 'Visitors should not be able to list profile names';
+  exception when insufficient_privilege then null;
+  end;
   begin
     perform 1 from public.taggings;
     raise exception 'Visitors should not see per-user tag assignments';
@@ -196,6 +232,14 @@ declare
   public_tag uuid := 'd0010000-0000-0000-0000-000000000006';
   private_tag uuid := current_setting('video_tags_test.private_tag')::uuid;
 begin
+  if public.catalog_admin() is distinct from true then
+    raise exception 'Server-side administrator assignment should remain effective';
+  end if;
+  begin
+    perform display_name from public.profiles;
+    raise exception 'Application administrators cannot enumerate profiles';
+  exception when insufficient_privilege then null;
+  end;
   update public.tags set name = 'rls-test-renamed-public-tag' where id = public_tag;
   if not found then raise exception 'Administrator should be able to edit a public tag'; end if;
   delete from public.tags where id = private_tag;
