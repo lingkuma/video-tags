@@ -1,6 +1,14 @@
 import { useSyncExternalStore } from "react";
 
-type Section = "work" | "author" | "playlist" | "saved" | "library" | "added";
+type Section =
+  | "work"
+  | "author"
+  | "playlist"
+  | "saved"
+  | "library"
+  | "added"
+  | "legacy"
+  | "private";
 export function catalogLink(section: Section, id = "") {
   return "#/" + section + (id ? "/" + encodeURIComponent(id) : "");
 }
@@ -17,7 +25,9 @@ export function useCatalogRoute() {
     () => "",
   );
   const match =
-    /^#\/(work|author|playlist|saved|library|added)(?:\/([^/]+))?$/.exec(hash);
+    /^#\/(work|author|playlist|saved|library|added|legacy|private)(?:\/([^/]+))?$/.exec(
+      hash,
+    );
   try {
     if (match)
       return {

@@ -9,6 +9,8 @@ import {
   ListMusic,
   UserRound,
   Pencil,
+  Trash2,
+  LockKeyhole,
   Ellipsis,
   Bookmark,
   ChevronDown,
@@ -27,7 +29,7 @@ import {
 } from "lucide-react";
 import {
   authorKey,
-  removeVideo,
+  type Library,
   filterDemoVideos,
   type DemoVideo,
   type Platform,
@@ -42,13 +44,20 @@ import { PlaylistPanel } from "./playlists";
 import { useCatalogRoute, catalogLink } from "./catalog-route";
 import { AuthorIntro, WorkPlayer, coverFor } from "./details";
 
+import { useCatalog } from "./use-catalog";
+import { UploaderFilter } from "./uploader-filter";
+import { libraryView, privateSnapshot, byUploader } from "@/lib/library-view";
+import { getSupabase } from "@/lib/supabase/browser";
+import { publishWork, removeWork } from "@/lib/supabase/catalog";
 const tabs = [
   ["library", LayoutGrid],
   ["saved", Bookmark],
   ["added", Link2],
+  ["legacy", LockKeyhole],
 ] as const;
 type Tab = (typeof tabs)[number][0];
-type Panel = "help" | "index" | "edit" | "add" | "playlists" | "authors";
+type Panel =
+  "help" | "index" | "edit" | "add" | "playlists" | "authors" | "share";
 
 function Brand() {
   return (
@@ -71,20 +80,59 @@ function LibraryView({
 }: {
   store: ReturnType<typeof useAccountLibrary>;
 }) {
-  const { data, storageStatus, cloudStatus, user, update, editable } = store;
+  const { storageStatus, cloudStatus, user } = store;
+  const catalog = useCatalog(store.ready, store.configured, user?.id);
+  const [submitting, setSubmitting] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [publishError, setPublishError] = useState("");
+  const [uploaders, setUploaders] = useState<string[]>([]);
+  const editable = store.editable && catalog.loaded && !submitting;
+  const {
+    view: data,
+    publicVideos,
+    records,
+    legacy,
+  } = libraryView(store.data, catalog.items);
+  const names = [
+    ...new Set(
+      catalog.items.flatMap((item) => (item.uploader ? [item.uploader] : [])),
+    ),
+  ];
+  function update(next: Library) {
+    if (!editable) return;
+    const snapshot = privateSnapshot(store.data, next);
+    if (
+      snapshot.videos.length > 500 ||
+      snapshot.savedIds.length > 500 ||
+      snapshot.playlists?.some((p) => p.videoIds.length > 500)
+    ) {
+      window.alert(m.personalLimit);
+      return;
+    }
+    store.update(snapshot);
+  }
   const { section, id } = useCatalogRoute();
   const tab: Tab =
-    section === "saved" || section === "added" ? section : "library";
+    section === "saved" || section === "added" || section === "legacy"
+      ? section
+      : "library";
   const { playlists = [], authorNotes = [] } = data;
   const playlist =
     section === "playlist" ? playlists.find((p) => p.id === id) : undefined;
   const byId = new Map(data.videos.map((v) => [v.id, v]));
-  const work = section === "work" ? byId.get(id) : undefined;
+  const work =
+    section === "private"
+      ? legacy.find((v) => v.id === id)
+      : section === "work"
+        ? byId.get(id)
+        : undefined;
+  const record =
+    work && section !== "private" ? records.get(work.id) : undefined;
   const authors = new Map<string, string>();
   for (const { creator } of [...authorNotes, ...data.videos])
     if (creator.trim()) authors.set(authorKey(creator), creator);
   const author = section === "author" ? authors.get(authorKey(id)) : undefined;
-  const special = ["author", "playlist", "work"].includes(section);
+  const special = ["author", "playlist", "work", "private"].includes(section);
   const missing = special && !work && !author && !playlist;
   const heading = author ?? playlist?.name ?? work?.title ?? m[tab];
   const dragged = useRef<string | null>(null);
@@ -93,7 +141,7 @@ function LibraryView({
   const [filters, setFilters] = useState<string[]>([]);
   const [panel, setPanel] = useState<Panel>("help");
   const [editing, setEditing] = useState<DemoVideo>();
-  const [duplicate, setDuplicate] = useState(false);
+
   const dialog = useRef<HTMLDialogElement>(null);
   const search = useRef<HTMLInputElement>(null);
 
@@ -121,16 +169,22 @@ function LibraryView({
     (a, b) => counts.get(b)! - counts.get(a)!,
   );
   const lists = {
-    library: videos,
+    library: publicVideos,
     saved: videos.filter((video) => savedIds.includes(video.id)),
-    added: videos.filter((video) => video.watchUrl),
+    added: publicVideos.filter((v) => records.get(v.id)?.mine),
+    legacy,
   };
   const entries = playlist
     ? playlist.videoIds.flatMap((key) => byId.get(key) ?? [])
     : author
       ? videos.filter((v) => authorKey(v.creator) === authorKey(author))
       : lists[tab];
-  const results = filterDemoVideos(entries, query, filters, platform);
+  const results = filterDemoVideos(
+    byUploader(entries, records, uploaders),
+    query,
+    filters,
+    platform,
+  );
   function move(from: string, to: string) {
     if (!playlist || !editable || from === to) return;
     const videoIds = [...playlist.videoIds];
@@ -146,16 +200,20 @@ function LibraryView({
       ),
     });
   }
-  const isFiltered = Boolean(query || filters.length || platform !== "all");
+  const isFiltered = Boolean(
+    query || filters.length || uploaders.length || platform !== "all",
+  );
   const chips = [...new Set([...filters, ...allTags.slice(0, 7)])];
 
   function clearFilters() {
+    setUploaders([]);
     setQuery("");
     setPlatform("all");
     setFilters([]);
   }
 
   function navigate(nextTab: Parameters<typeof catalogLink>[0], key?: string) {
+    setNotice("");
     clearFilters();
     window.location.assign(catalogLink(nextTab, key));
     close();
@@ -172,9 +230,18 @@ function LibraryView({
 
   function show(kind: Panel, video?: DemoVideo) {
     if ((kind === "add" || kind === "edit") && !editable) return;
+    if ((kind === "add" || kind === "share") && !user) {
+      dialog.current?.close();
+      document
+        .querySelector<HTMLButtonElement>("header button[aria-haspopup=dialog]")
+        ?.click();
+      return;
+    }
+    setNotice("");
+    setPublishError("");
     setPanel(kind);
     setEditing(video);
-    setDuplicate(false);
+
     dialog.current?.showModal();
   }
 
@@ -182,46 +249,70 @@ function LibraryView({
     dialog.current?.close();
   }
 
-  function save(video: DemoVideo) {
-    const existing = videos.find((item) => item.id === video.id);
-    if (!editing && existing) {
-      setPanel("edit");
-      setEditing(existing);
-      setDuplicate(true);
+  async function save(video: DemoVideo) {
+    if (!editable) return;
+    if (panel === "edit" && editing) {
+      if (legacy.some((v) => v.id === video.id)) {
+        store.update({
+          ...store.data,
+          videos: store.data.videos.map((v) => (v.id === video.id ? video : v)),
+        });
+      }
+      close();
       return;
     }
-
-    const nextVideos = editing
-      ? videos.map((item) => (item.id === video.id ? video : item))
-      : [video, ...videos];
-    update({ ...data, videos: nextVideos });
-    if (
-      !editing ||
-      (author &&
-        entries.length === 1 &&
-        authorKey(video.creator) !== authorKey(author))
-    )
-      navigate("library");
-    else
-      setFilters((current) =>
-        current.filter((tag) =>
-          nextVideos.some((item) => item.tags.includes(tag)),
-        ),
+    if (!user) return;
+    const client = getSupabase();
+    if (!client) return;
+    setSubmitting(true);
+    setPublishError("");
+    try {
+      const created = await publishWork(client, video);
+      const latest = await catalog.refresh();
+      navigate(latest ? "work" : "library", latest ? video.id : undefined);
+      setNotice(
+        !latest ? m.offlineSuccess : created ? m.published : m.duplicateWork,
       );
-    close();
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      const message =
+        code === "PT410"
+          ? m.removed
+          : code === "PT429"
+            ? m.tooFast
+            : code === "42501"
+              ? m.denied
+              : code === "22023"
+                ? m.invalidSubmission
+                : m.publishFailed;
+      setPublishError(message);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  function remove(id: string) {
-    update(removeVideo(data, id));
+  async function unpublish() {
     if (
-      work ||
-      (author &&
-        !authorNotes.some((n) => authorKey(n.creator) === authorKey(author)) &&
-        entries.length === 1)
+      !catalog.admin ||
+      !work ||
+      !record ||
+      !editable ||
+      !window.confirm(m.unpublishConfirm)
     )
+      return;
+    const client = getSupabase();
+    if (!client) return;
+    setSubmitting(true);
+    try {
+      await removeWork(client, work.id);
+      const latest = await catalog.refresh();
       navigate("library");
-    clearFilters();
-    close();
+      setNotice(latest ? m.unpublishDone : m.offlineSuccess);
+    } catch {
+      setNotice(m.publishFailed);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   function toggleSaved(id: string) {
@@ -245,6 +336,8 @@ function LibraryView({
   }
 
   function creatorLink(video: DemoVideo) {
+    if (!video.creator && records.has(video.id))
+      return <span className="creator author-link">{m.noName}</span>;
     return (
       <button
         className="creator author-link"
@@ -281,17 +374,19 @@ function LibraryView({
       <aside>
         <Brand />
         <nav aria-label={m.nav}>
-          {tabs.map(([name, Icon]) => (
-            <button
-              key={name}
-              aria-current={!special && tab === name ? "page" : undefined}
-              onClick={() => navigate(name)}
-            >
-              <Icon />
-              {m[name]}
-              <small>{lists[name].length}</small>
-            </button>
-          ))}
+          {tabs
+            .filter(([name]) => name !== "legacy" || legacy.length > 0)
+            .map(([name, Icon]) => (
+              <button
+                key={name}
+                aria-current={!special && tab === name ? "page" : undefined}
+                onClick={() => navigate(name)}
+              >
+                <Icon />
+                {m[name]}
+                <small>{lists[name].length}</small>
+              </button>
+            ))}
           <button
             aria-current={playlist ? "page" : undefined}
             onClick={() => show("playlists")}
@@ -353,12 +448,14 @@ function LibraryView({
             <kbd>Ctrl K</kbd>
           </label>
           <Account
+            nickname={catalog.nickname}
+            admin={catalog.admin}
             user={user}
             ready={store.ready}
             configured={store.configured}
             recovery={store.recovery}
             onRecovered={store.finishRecovery}
-            busy={store.busy}
+            busy={store.busy || submitting}
           />
           <button
             className="primary"
@@ -370,6 +467,24 @@ function LibraryView({
           </button>
         </header>
 
+        {catalog.error ? (
+          <p role="alert" className="storage-warning">
+            {m.catalogError}{" "}
+            <button onClick={() => void catalog.refresh()}>{m.tryAgain}</button>
+          </p>
+        ) : !catalog.loaded ? (
+          <p className="sync" role="status">
+            {m.catalogLoading}
+          </p>
+        ) : null}
+        {notice && (
+          <p role="status" className="sync">
+            {notice}
+            <button aria-label={m.close} onClick={() => setNotice("")}>
+              <X size={15} />
+            </button>
+          </p>
+        )}
         {store.callbackError && !user && (
           <p role="alert" className="storage-warning">
             {m.badCallback}
@@ -431,6 +546,27 @@ function LibraryView({
             <div className="work-copy">
               <h1>{work.title}</h1>
               {creatorLink(work)}
+              <div className="attribution">
+                {record ? (
+                  <>
+                    <span>{m.uploader}</span>
+                    {record.uploader ? (
+                      <button
+                        onClick={() => {
+                          navigate("library");
+                          setUploaders([record.uploader!]);
+                        }}
+                      >
+                        {record.uploader}
+                      </button>
+                    ) : (
+                      <span>{work.watchUrl ? m.unavailable : m.system}</span>
+                    )}
+                  </>
+                ) : (
+                  m.legacy
+                )}
+              </div>
               <div className="card-tags">
                 {work.tags.map((tag) => (
                   <button key={tag} onClick={() => selectFromIndex(tag)}>
@@ -439,14 +575,35 @@ function LibraryView({
                 ))}
               </div>
               <div className="work-actions">
-                <button
-                  className="primary"
-                  disabled={!editable}
-                  onClick={() => show("edit", work)}
-                >
-                  <Pencil />
-                  {m.edit}
-                </button>
+                {!record && (
+                  <button
+                    className="primary"
+                    disabled={!editable}
+                    onClick={() => show("edit", work)}
+                  >
+                    <Pencil />
+                    {m.edit}
+                  </button>
+                )}
+                {!record && (
+                  <button
+                    className="primary"
+                    disabled={!editable}
+                    onClick={() => show("share", work)}
+                  >
+                    {m.share}
+                  </button>
+                )}
+                {record && catalog.admin && (
+                  <button
+                    className="secondary unpublish"
+                    disabled={!editable}
+                    onClick={unpublish}
+                  >
+                    <Trash2 />
+                    {m.unpublish}
+                  </button>
+                )}
                 <button
                   className="secondary"
                   disabled={!editable}
@@ -482,6 +639,17 @@ function LibraryView({
                 <ChevronDown />
               </label>
             </div>
+            {tab === "legacy" && <p className="catalog-tip">{m.oldHint}</p>}
+            {tab === "library" && !special && legacy.length > 0 && (
+              <button
+                className="catalog-tip legacy-link"
+                onClick={() => navigate("legacy")}
+              >
+                <LockKeyhole size={14} />
+                {m.legacy} · {legacy.length}
+                <ChevronRight size={15} />
+              </button>
+            )}
             {author && (
               <AuthorIntro
                 key={authorKey(author)}
@@ -509,6 +677,17 @@ function LibraryView({
                   </button>
                 ))}
               </div>
+              {tab !== "legacy" && (
+                <UploaderFilter
+                  names={names}
+                  selected={uploaders}
+                  onChange={(next) => {
+                    if (tab === "added") navigate("library");
+                    setUploaders(next);
+                  }}
+                  onMine={user ? () => navigate("added") : undefined}
+                />
+              )}
               <button
                 className="index"
                 aria-label={m.index}
@@ -520,7 +699,10 @@ function LibraryView({
             {isFiltered && (
               <div className="summary">
                 <span>
-                  {filters.length > 1 ? m.and : (filters[0] ?? query)}
+                  {filters.length > 1
+                    ? m.and
+                    : (filters[0] ??
+                      (uploaders.length ? m.pickUploader : query))}
                 </span>
                 <button onClick={clearFilters}>
                   <X />
@@ -558,7 +740,12 @@ function LibraryView({
                   >
                     <button
                       className={`cover ${video.platform}`}
-                      onClick={() => navigate("work", video.id)}
+                      onClick={() =>
+                        navigate(
+                          tab === "legacy" ? "private" : "work",
+                          video.id,
+                        )
+                      }
                       aria-label={m.details(video.title)}
                       style={
                         image ? { backgroundImage: `url("${image}")` } : {}
@@ -607,7 +794,14 @@ function LibraryView({
                       {bookmark(video)}
                     </div>
                     <div className="title">
-                      <button onClick={() => navigate("work", video.id)}>
+                      <button
+                        onClick={() =>
+                          navigate(
+                            tab === "legacy" ? "private" : "work",
+                            video.id,
+                          )
+                        }
+                      >
                         {video.title}
                       </button>
                     </div>
@@ -648,15 +842,17 @@ function LibraryView({
                           {tag}
                         </button>
                       ))}
-                      <button
-                        disabled={!editable}
-                        className="tag-add"
-                        aria-label={`${m.tags}：${video.title}`}
-                        onClick={() => show("edit", video)}
-                      >
-                        <Plus />
-                        {video.tags.length > 3 ? video.tags.length - 3 : null}
-                      </button>
+                      {(tab === "legacy" || !records.has(video.id)) && (
+                        <button
+                          disabled={!editable}
+                          className="tag-add"
+                          aria-label={`${m.tags}：${video.title}`}
+                          onClick={() => show("edit", video)}
+                        >
+                          <Plus />
+                          {video.tags.length > 3 ? video.tags.length - 3 : null}
+                        </button>
+                      )}
                     </div>
                   </article>
                 );
@@ -730,6 +926,9 @@ function LibraryView({
       <dialog
         ref={dialog}
         aria-labelledby="panel-title"
+        onCancel={(e) => {
+          if (submitting) e.preventDefault();
+        }}
         onClose={() => {
           setPanel("help");
           setEditing(undefined);
@@ -747,7 +946,12 @@ function LibraryView({
                     : m.localHelp
                   : m[panel]}
           </h2>
-          <button autoFocus aria-label={m.close} onClick={close}>
+          <button
+            disabled={submitting}
+            autoFocus
+            aria-label={m.close}
+            onClick={close}
+          >
             <X />
           </button>
         </div>
@@ -763,6 +967,13 @@ function LibraryView({
                 {m.index}
               </button>
             </div>
+            <p>{m.publicInfo}</p>
+            {legacy.length > 0 && (
+              <button className="secondary" onClick={() => navigate("legacy")}>
+                {m.legacy}
+                <ChevronRight />
+              </button>
+            )}
             <p>{user ? m.cloudText : m.localText}</p>
             <p>{m.helpText}</p>
             <p>{m.examples}</p>
@@ -822,11 +1033,13 @@ function LibraryView({
             key={editing?.id ?? "new"}
             video={editing}
             tags={allTags}
-            duplicate={duplicate}
+            duplicate={false}
+            publicMode={panel === "add" || panel === "share"}
+            busy={submitting}
+            publishError={publishError}
             full={videos.length >= 500}
             existing={byId}
             onSave={save}
-            onRemove={remove}
             close={close}
           />
         )}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bilibiliImage } from "./bilibili.ts";
 
 export type Platform = "youtube" | "bilibili";
 
@@ -170,7 +171,7 @@ export function addTag(current: string[], text: string, existing: string[]) {
   return [...new Set([...current, name])];
 }
 
-const storedVideoSchema = z
+export const storedVideoSchema = z
   .object({
     id: z.string().min(1).max(120),
     platform: z.enum(["youtube", "bilibili"]),
@@ -196,7 +197,9 @@ const storedVideoSchema = z
       parsed.platform === item.platform &&
       parsed.externalId === item.externalId &&
       parsed.watchUrl === item.watchUrl &&
-      item.image === ""
+      (item.image === "" ||
+        (item.platform === "bilibili" &&
+          bilibiliImage.safeParse(item.image).success))
     );
   });
 
@@ -227,6 +230,7 @@ function unique(values: string[]) {
 export const librarySchema = z
   .object({
     videos: z.array(storedVideoSchema).max(500),
+    catalogRefs: z.array(z.string().max(120)).max(500).optional(),
     savedIds: z.array(z.string().max(120)).max(500),
     playlists: z
       .array(playlistSchema)

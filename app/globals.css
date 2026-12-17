@@ -1543,3 +1543,32 @@ aside nav {
     width: 88px;
   }
 }
+
+.attribution,
+.catalog-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #706d60;
+  font-size: 13px;
+  margin: 10px 0 18px;
+}
+.attribution button,
+.legacy-link,
+.storage-warning button {
+  color: #865039;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.work-actions .unpublish {
+  color: #a73e27;
+}
+@media (max-width: 700px) {
+  .filters {
+    gap: 5px;
+  }
+  .heading h1 {
+    font-size: 22px;
+  }
+}
