@@ -1294,3 +1294,252 @@ button:disabled {
     min-width: 0;
   }
 }
+
+aside nav {
+  margin-top: 28px;
+}
+.side-tags {
+  margin: 24px 0;
+}
+.heading h1,
+.work-copy h1,
+.tag-index button,
+.work-media code {
+  overflow-wrap: anywhere;
+}
+.heading > span,
+.heading .platform {
+  flex-shrink: 0;
+}
+.id-row,
+.author-link,
+.crumb,
+.work-actions,
+.order,
+.import-preview,
+.more-links {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.id-row {
+  min-height: 40px;
+  margin: 4px 0 0;
+}
+.id-row code,
+.import-preview code,
+.work-media code {
+  font:
+    12px ui-monospace,
+    Consolas,
+    monospace;
+  color: #726e65;
+}
+.id-row code {
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.id-row .bookmark,
+.work-actions .bookmark {
+  width: 36px;
+  height: 36px;
+  margin: 0;
+}
+.id-row .bookmark:first-of-type[aria-pressed="true"] svg {
+  fill: none;
+}
+.id-row + .title {
+  margin: 0;
+}
+.author-link {
+  font-size: 13px;
+  cursor: pointer;
+  max-width: 100%;
+  color: #436453;
+  min-height: 32px;
+  margin: 2px 0 6px;
+  text-align: left;
+}
+.author-link svg,
+.author-link small {
+  flex-shrink: 0;
+}
+.author-link span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.author-link small {
+  color: #847d71;
+  font-size: 11px;
+}
+.author-link:hover span {
+  text-decoration: underline;
+}
+.order {
+  font: 12px monospace;
+  color: #66675f;
+  margin-bottom: 6px;
+}
+.order button {
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  height: 34px;
+  background: #eeede6;
+  border-radius: 6px;
+}
+.order span {
+  margin-right: auto;
+}
+.crumb {
+  margin: 18px 0 12px;
+  justify-content: space-between;
+}
+.crumb button,
+.intro button:not(.primary, .secondary),
+.import-preview button,
+.more-links button,
+.work-media a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  font-size: 14px;
+  color: #84513c;
+  cursor: pointer;
+}
+.crumb + .heading {
+  margin-top: 10px;
+}
+.more-links {
+  gap: 20px;
+  margin-bottom: 12px;
+}
+.intro {
+  margin: 0 0 18px;
+  max-width: 760px;
+}
+.intro p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.75;
+}
+.intro textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 12px;
+  border: 1px solid #cac9c1;
+  background: var(--surface);
+  border-radius: 8px;
+  font-size: 16px;
+}
+.intro textarea:focus {
+  outline: 2px solid var(--accent);
+}
+.work-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
+  gap: 30px;
+  align-items: start;
+}
+.work-media > div:last-child {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  font-size: 13px;
+  color: #69675e;
+}
+.work-media iframe,
+.poster {
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: #282825 center/cover;
+  width: 100%;
+  aspect-ratio: 16/9;
+}
+.poster button {
+  background: #201f1cea;
+}
+.work-copy {
+  min-width: 0;
+}
+.work-copy h1 {
+  font-size: clamp(22px, 2.2vw, 32px);
+  line-height: 1.4;
+  font-weight: 650;
+}
+.work-copy .author-link {
+  font-size: 16px;
+  margin: 12px 0;
+}
+.work-actions {
+  margin: 22px 0;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.import-preview {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.import-preview p {
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+.import-preview button {
+  font-size: 13px;
+}
+.thumb-preview {
+  width: 112px;
+  aspect-ratio: 16/9;
+  background: #ddd center/cover;
+  border-radius: 7px;
+}
+@media (max-width: 1100px) {
+  .work-detail {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+@media (max-width: 700px) {
+  .id-row {
+    gap: 0;
+    margin-top: 1px;
+  }
+  .id-row code {
+    font-size: 11px;
+  }
+  .id-row .bookmark {
+    width: 32px;
+  }
+  .id-row .bookmark:last-child {
+    margin-right: -4px;
+  }
+  .author-link {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .heading {
+    flex-wrap: wrap;
+  }
+  .heading h1 {
+    font-size: 23px;
+  }
+  .work-actions {
+    gap: 6px;
+  }
+  .work-actions .secondary {
+    padding-inline: 10px;
+  }
+  .thumb-preview {
+    width: 88px;
+  }
+}
