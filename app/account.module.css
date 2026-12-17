@@ -1,0 +1,86 @@
+.trigger {
+  display: inline-flex;
+  min-height: 43px;
+  min-width: 64px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  padding-inline: 11px;
+  color: #57584f;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.trigger:hover {
+  background: #f1ece4;
+}
+
+.dialog {
+  width: min(410px, calc(100% - 28px));
+}
+
+.full {
+  width: 100%;
+}
+
+.google {
+  margin-top: 12px;
+}
+
+.email {
+  overflow-wrap: anywhere;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.links button {
+  min-height: 44px;
+  padding-inline: 4px;
+  color: #80503d;
+  cursor: pointer;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dialog .syncing {
+  margin: 10px 0 0;
+}
+
+.dialog .notice {
+  margin: 10px 0 0;
+  border-radius: 8px;
+  background: #eeeee5;
+  padding: 9px 11px;
+  color: #4d5948;
+}
+
+.dialog .error {
+  background: #f9eae3;
+  color: #8c3d2a;
+}
+
+@media (max-width: 700px) {
+  .trigger {
+    min-height: 44px;
+    min-width: 44px;
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 359px) {
+  .trigger svg {
+    display: none;
+  }
+}
