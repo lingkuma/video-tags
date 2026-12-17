@@ -1,0 +1,117 @@
+button.trigger {
+  display: inline-flex;
+  flex-shrink: 0;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding-inline: 10px;
+  background: var(--surface);
+  color: #585950;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+button.trigger:hover {
+  background: #efeee8;
+}
+button.trigger[data-active="true"] {
+  background: #373930;
+  color: white;
+}
+.trigger span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.panel {
+  width: min(430px, calc(100% - 28px));
+}
+.search {
+  display: block;
+  position: relative;
+}
+.search svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: #73746c;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.search input {
+  padding-left: 38px;
+}
+.mine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 8px;
+  margin-top: 6px;
+  color: #8a4029;
+  font-size: 14px;
+  cursor: pointer;
+}
+.list {
+  display: grid;
+  gap: 2px;
+  margin-block: 6px 12px;
+  max-height: min(40dvh, 340px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.list label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.list label:hover {
+  background: #f4f3ee;
+}
+.list label:has(:checked) {
+  background: var(--soft-accent);
+  color: #713e2c;
+}
+.list input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  min-height: 19px;
+  flex-shrink: 0;
+  accent-color: #aa462d;
+  cursor: pointer;
+}
+.list p {
+  padding-block: 12px;
+  text-align: center;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.actions span {
+  margin-right: auto;
+  color: #66675e;
+  font-size: 13px;
+}
+.actions button {
+  min-height: 44px;
+}
+@media (max-width: 420px) {
+  button.trigger {
+    padding-inline: 7px;
+    font-size: 12px;
+    gap: 4px;
+  }
+}

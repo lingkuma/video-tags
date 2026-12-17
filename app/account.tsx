@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
-import { LogOut, UserRound, X } from "lucide-react";
+import { LogOut, ShieldCheck, UserRound, X } from "lucide-react";
 import { getSupabase } from "@/lib/supabase/browser";
 import { authMessages as m } from "@/messages/auth-zh-CN";
+import { uploaderMessages } from "@/messages/uploader";
 import { submitAccount, type Action } from "./account-form";
 import s from "./account.module.css";
 
@@ -22,6 +23,8 @@ type Props = {
   recovery: boolean;
   onRecovered: () => void;
   busy?: boolean;
+  nickname?: string;
+  admin?: boolean;
 };
 
 export function Account({
@@ -31,6 +34,8 @@ export function Account({
   recovery,
   onRecovered,
   busy,
+  nickname,
+  admin,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const activeRequest = useRef(false);
@@ -149,6 +154,22 @@ export function Account({
           <p>{m.unconfigured}</p>
         ) : mode === "logout" ? (
           <>
+            {(nickname || admin) && (
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                {nickname && (
+                  <strong className="text-base [overflow-wrap:anywhere]">
+                    <span className="sr-only">{uploaderMessages.nickname}</span>
+                    <bdi>{nickname}</bdi>
+                  </strong>
+                )}
+                {admin && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-[var(--soft-accent)] px-2 py-1 text-xs font-semibold text-[#8a4029]">
+                    <ShieldCheck size={14} aria-hidden="true" />
+                    {uploaderMessages.admin}
+                  </span>
+                )}
+              </div>
+            )}
             {user?.email && <p className={s.email}>{user.email}</p>}
             <button
               type="button"
