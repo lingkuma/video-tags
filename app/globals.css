@@ -206,8 +206,7 @@ header > .brand {
   padding: 0 12px;
   color: #99988f;
 }
-.search > svg,
-.local > svg {
+.search > svg {
   width: 17px;
   height: 17px;
   flex: 0 0 auto;
@@ -232,20 +231,6 @@ header > .brand {
   padding: 3px 5px;
   color: #a4a39a;
   font-size: 10px;
-}
-.local {
-  display: inline-flex;
-  min-height: 43px;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface);
-  padding: 0 12px;
-  color: #6f6f67;
-  cursor: pointer;
-  font-size: 12px;
 }
 .primary {
   display: inline-flex;
@@ -876,8 +861,7 @@ form > p[role="status"] {
   .search input {
     font-size: 12px;
   }
-  .search kbd,
-  .local {
+  .search kbd {
     display: none;
   }
   .primary {
@@ -1279,5 +1263,34 @@ body:has(dialog[open]) {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+  }
+}
+
+.sync {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 14px;
+  font-size: 13px;
+  color: #636559;
+}
+.sync button {
+  margin-left: auto;
+  padding: 6px;
+  color: #963d25;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.sync + .heading {
+  margin-top: 14px;
+}
+button:disabled {
+  cursor: default;
+}
+@media (max-width: 420px) {
+  .search {
+    min-width: 0;
   }
 }

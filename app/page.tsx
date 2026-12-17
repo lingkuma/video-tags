@@ -18,7 +18,7 @@ import {
   LibraryBig,
   Link2,
   ListFilter,
-  Laptop,
+  Cloud,
   Play,
   Plus,
   Search,
@@ -29,16 +29,14 @@ import {
 import {
   addTag,
   filterDemoVideos,
-  initialLibrary,
-  librarySchema,
   parseVideoUrl,
   type DemoVideo,
-  type Library,
   type Platform,
 } from "@/lib/demo-library";
 import { messages as m } from "@/messages/zh-CN";
 
-const STORAGE_KEY = "shiying.library.v1";
+import { Account } from "./account";
+import { useAccountLibrary } from "./use-account-library";
 const tabs = [
   ["library", LayoutGrid],
   ["saved", Bookmark],
@@ -59,14 +57,16 @@ function Brand() {
 }
 
 export default function Home() {
-  const [stored, setStored] = useState<{
-    library: Library;
-    status: "loading" | "persistent" | "temporary";
-  }>({
-    library: initialLibrary,
-    status: "loading",
-  });
-  const { library: data, status: storageStatus } = stored;
+  const store = useAccountLibrary();
+  return <LibraryView key={store.user?.id ?? "guest"} store={store} />;
+}
+
+function LibraryView({
+  store,
+}: {
+  store: ReturnType<typeof useAccountLibrary>;
+}) {
+  const { data, storageStatus, cloudStatus, user, update, editable } = store;
   const [tab, setTab] = useState<Tab>("library");
   const [query, setQuery] = useState("");
   const [platform, setPlatform] = useState<Platform | "all">("all");
@@ -78,21 +78,11 @@ export default function Home() {
   const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    let library = initialLibrary;
-    let status: typeof storageStatus = "persistent";
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) library = librarySchema.parse(JSON.parse(raw));
-    } catch {
-      status = "temporary";
-    }
-    queueMicrotask(() => setStored({ library, status }));
-
     function keyboard(e: KeyboardEvent) {
       if (
         (e.ctrlKey || e.metaKey) &&
         e.key.toLowerCase() === "k" &&
-        !dialog.current?.open
+        !document.querySelector("dialog[open]")
       ) {
         e.preventDefault();
         search.current?.focus();
@@ -101,19 +91,6 @@ export default function Home() {
     window.addEventListener("keydown", keyboard);
     return () => window.removeEventListener("keydown", keyboard);
   }, []);
-
-  function update(next: Library) {
-    const validated = librarySchema.parse(next);
-    let status = storageStatus;
-    if (status !== "temporary") {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(validated));
-      } catch {
-        status = "temporary";
-      }
-    }
-    setStored({ library: validated, status });
-  }
 
   const { videos, savedIds } = data;
   const counts = new Map<string, number>();
@@ -153,6 +130,7 @@ export default function Home() {
   }
 
   function show(kind: Panel, video?: DemoVideo) {
+    if ((kind === "add" || kind === "edit") && !editable) return;
     setPanel(kind);
     setEditing(video);
     setDuplicate(false);
@@ -268,17 +246,53 @@ export default function Home() {
             />
             <kbd>Ctrl K</kbd>
           </label>
-          <button className="local" onClick={() => show("help")}>
-            <Laptop />
-            {m.local}
-          </button>
-          <button className="primary" onClick={() => show("add")}>
+          <Account
+            user={user}
+            ready={store.ready}
+            configured={store.configured}
+            recovery={store.recovery}
+            onRecovered={store.finishRecovery}
+            busy={store.busy}
+          />
+          <button
+            className="primary"
+            disabled={!editable}
+            onClick={() => show("add")}
+          >
             <Plus />
             {m.add}
           </button>
         </header>
 
-        {storageStatus === "temporary" && (
+        {store.callbackError && !user && (
+          <p role="alert" className="storage-warning">
+            {m.badCallback}
+          </p>
+        )}
+        {user && cloudStatus && (
+          <div className="sync" role="status">
+            <Cloud size={16} />
+            <span>{m.sync[cloudStatus]}</span>
+            {cloudStatus === "saveError" && (
+              <button onClick={store.retrySave}>{m.retrySave}</button>
+            )}
+            {["conflict", "loadError", "saveError"].includes(cloudStatus) && (
+              <button onClick={store.reloadCloud}>
+                {cloudStatus === "loadError" ? m.retryLoad : m.discard}
+              </button>
+            )}
+            {store.canImport && (
+              <button
+                onClick={() => {
+                  if (window.confirm(m.confirmImport)) store.importGuest();
+                }}
+              >
+                {m.importGuest}
+              </button>
+            )}
+          </div>
+        )}
+        {!user && storageStatus === "temporary" && (
           <p className="storage-warning" role="alert">
             {m.failed}
           </p>
@@ -344,6 +358,7 @@ export default function Home() {
             return (
               <article key={video.id}>
                 <button
+                  disabled={!editable}
                   className={`cover ${video.platform}`}
                   onClick={() => show("edit", video)}
                   aria-label={m.detail(video.title)}
@@ -377,10 +392,14 @@ export default function Home() {
                   <span className="duration">{video.duration || m.link}</span>
                 </button>
                 <div className="title">
-                  <button onClick={() => show("edit", video)}>
+                  <button
+                    disabled={!editable}
+                    onClick={() => show("edit", video)}
+                  >
                     {video.title}
                   </button>
                   <button
+                    disabled={!editable}
                     className="bookmark"
                     aria-label={(saved ? m.unbookmark : m.bookmark)(
                       video.title,
@@ -406,6 +425,7 @@ export default function Home() {
                     </button>
                   ))}
                   <button
+                    disabled={!editable}
                     className="tag-add"
                     aria-label={`${m.tags}：${video.title}`}
                     onClick={() => show("edit", video)}
@@ -418,7 +438,7 @@ export default function Home() {
             );
           })}
         </section>
-        {!results.length && (
+        {!results.length && editable && (
           <section className="empty">
             <LibraryBig />
             <h2>{isFiltered ? m.empty : m.start}</h2>
@@ -449,6 +469,7 @@ export default function Home() {
         {[LayoutGrid, Bookmark, Plus, Tags, HelpCircle].map((Icon, index) => (
           <button
             key={index}
+            disabled={index === 2 && !editable}
             aria-current={
               (index === 0 && tab === "library") ||
               (index === 1 && tab === "saved")
@@ -484,7 +505,9 @@ export default function Home() {
             {panel === "index"
               ? m.index
               : panel === "help"
-                ? m.localHelp
+                ? user
+                  ? m.cloudHelp
+                  : m.localHelp
                 : m[panel]}
           </h2>
           <button autoFocus aria-label={m.close} onClick={close}>
@@ -493,7 +516,7 @@ export default function Home() {
         </div>
         {panel === "help" ? (
           <>
-            <p>{m.localText}</p>
+            <p>{user ? m.cloudText : m.localText}</p>
             <p>{m.helpText}</p>
             <p>{m.examples}</p>
             <button
