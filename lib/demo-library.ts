@@ -78,14 +78,18 @@ export function filterDemoVideos(
   tags: string[],
   platform: Platform | "all",
 ): DemoVideo[] {
-  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const normalizedQuery = query.trim().toLowerCase();
   return videos.filter(
     (video) =>
       (platform === "all" || video.platform === platform) &&
       tags.every((tag) => video.tags.includes(tag)) &&
-      [video.title, video.creator, ...video.tags].some((text) =>
-        text.toLocaleLowerCase().includes(normalizedQuery),
-      ),
+      [
+        video.id,
+        video.externalId,
+        video.title,
+        video.creator,
+        ...video.tags,
+      ].some((text) => text?.toLowerCase().includes(normalizedQuery)),
   );
 }
 
@@ -196,16 +200,71 @@ const storedVideoSchema = z
     );
   });
 
+export const MAX_PLAYLISTS = 100;
+export const playlistIdSchema = z.uuidv4().toLowerCase();
+export const playlistNameSchema = z.string().trim().min(1).max(40);
+const playlistSchema = z.object({
+  id: playlistIdSchema,
+  name: playlistNameSchema,
+  videoIds: z.array(z.string().max(120)).max(500).refine(unique),
+});
+export type Playlist = z.infer<typeof playlistSchema>;
+
+export function authorKey(creator: string): string {
+  return creator.trim().toLowerCase();
+}
+
+const authorNoteSchema = z.object({
+  creator: z.string().trim().min(1).max(120),
+  description: z.string().max(1000),
+});
+export type AuthorNote = z.infer<typeof authorNoteSchema>;
+
+function unique(values: string[]) {
+  return new Set(values).size === values.length;
+}
+
 export const librarySchema = z
   .object({
     videos: z.array(storedVideoSchema).max(500),
     savedIds: z.array(z.string().max(120)).max(500),
+    playlists: z
+      .array(playlistSchema)
+      .max(MAX_PLAYLISTS)
+      .refine((lists) => unique(lists.map((list) => list.id)))
+      .refine((lists) => unique(lists.map((list) => list.name.toLowerCase())))
+      .optional(),
+    authorNotes: z
+      .array(authorNoteSchema)
+      .max(500)
+      .refine((notes) => unique(notes.map((note) => authorKey(note.creator))))
+      .optional(),
   })
-  .refine(({ videos, savedIds }) => {
+  .refine(({ videos, savedIds, playlists = [] }) => {
     const ids = new Set(videos.map((video) => video.id));
-    return ids.size === videos.length && savedIds.every((id) => ids.has(id));
+    return (
+      ids.size === videos.length &&
+      savedIds.every((id) => ids.has(id)) &&
+      playlists.every((list) => list.videoIds.every((id) => ids.has(id)))
+    );
   });
 export type Library = z.infer<typeof librarySchema>;
+
+export function removeVideo(library: Library, id: string): Library {
+  const result: Library = {
+    ...library,
+    videos: library.videos.filter((video) => video.id !== id),
+    savedIds: library.savedIds.filter((savedId) => savedId !== id),
+  };
+  if (library.playlists) {
+    result.playlists = library.playlists.map((list) => ({
+      ...list,
+      videoIds: list.videoIds.filter((videoId) => videoId !== id),
+    }));
+  }
+  return result;
+}
+
 export const initialLibrary: Library = {
   videos: demoVideos,
   savedIds: ["demo-2", "demo-5"],
