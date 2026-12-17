@@ -39,6 +39,7 @@ set local request.jwt.claim.sub = 'd0030000-0000-0000-0000-000000000001';
 do $$
 declare
   input_tags text[];
+  image_url text;
   entry record;
 begin
   if public.catalog_admin() then raise exception 'Unexpected administrator'; end if;
@@ -75,6 +76,22 @@ begin
     end;
   end loop;
 
+  begin
+    perform public.publish_work('youtube', 'a-b_1970ABC', 'Title', '', '{}', 'https://i1.hdslb.com/bfs/cover.jpg');
+    raise exception 'YouTube covers must not be supplied by the client';
+  exception when invalid_parameter_value then null;
+  end;
+  foreach image_url in array array[
+    null, 'http://i1.hdslb.com/bfs/cover.jpg', 'https://i1.hdslb.com.example/bfs/cover.jpg',
+    'https://i1.hdslb.com/bfs/../cover.jpg', 'https://i1.hdslb.com/bfs/cover.jpg?query=1',
+    'https://i1.hdslb.com/bfs/cover.svg', 'https://i1.hdslb.com/bfs/' || repeat('a', 180) || '.jpg'
+  ] loop
+    begin
+      perform public.publish_work('bilibili', 'BV17x411w7KC', 'Title', '', '{}', image_url);
+      raise exception 'Accepted an invalid image: %', image_url;
+    exception when invalid_parameter_value then null;
+    end;
+  end loop;
   if public.publish_work('youtube', 'a-b_1970ABC', '  Title ', ' 作者 ', array[' Ａ ', '音乐'])
     is distinct from true then raise exception 'First publication should succeed'; end if;
   select * into strict entry from public.read_catalog(0, 1);
@@ -110,8 +127,13 @@ begin
     select 1 from public.read_catalog(0, 1)
     where work_id = 'youtube-a-b_1970ABC' and title = 'Title' and creator = '作者' and mine = false
   ) then raise exception 'Duplicate must not transfer ownership or change content'; end if;
-  if not public.publish_work('bilibili', 'BV17x411w7KC', repeat('😀', 60), '', '{}') then
+  if not public.publish_work('bilibili', 'BV17x411w7KC', repeat('😀', 60), '', '{}',
+    'https://i2.hdslb.com/bfs/archive/cover_1-x.webp') then
     raise exception 'Expected a valid second platform';
+  end if;
+  if not exists (select 1 from public.videos where external_id = 'BV17x411w7KC'
+      and thumbnail_url = 'https://i2.hdslb.com/bfs/archive/cover_1-x.webp') then
+    raise exception 'The Bilibili cover was not saved';
   end if;
   if array(select work_id from public.read_catalog(0, 2))
     || array(select work_id from public.read_catalog(2, 6))

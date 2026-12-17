@@ -104,7 +104,8 @@ $$;
 revoke all on function video_tags_private.utf16_length(text) from public, anon, authenticated, service_role;
 
 create function public.publish_work(
-  p_platform text, p_external_id text, p_title text, p_creator text, p_tags text[]
+  p_platform text, p_external_id text, p_title text, p_creator text, p_tags text[],
+  p_image text default ''
 )
 returns boolean
 language plpgsql security definer
@@ -129,6 +130,13 @@ begin
     or p_creator is null or octet_length(p_creator) > 1024
     or p_tags is null or cardinality(p_tags) > 20 or array_ndims(p_tags) > 1 then
     raise invalid_parameter_value using message = 'Invalid catalogue submission';
+  end if;
+  -- Match the Bilibili metadata adapter. YouTube covers are derived from the ID.
+  if p_image is null or octet_length(p_image) > 200 or (p_image <> '' and (
+    p_platform <> 'bilibili' or p_image collate "C" !~
+      '^https://i[0-9]\.hdslb\.com/bfs/([A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(jpe?g|png|webp|avif)$'
+  )) then
+    raise invalid_parameter_value using message = 'Invalid work image';
   end if;
   p_title := btrim(p_title, whitespace);
   p_creator := btrim(p_creator, whitespace);
@@ -167,8 +175,8 @@ begin
     set attempts = array_append(recent, started) where user_id = actor;
 
   -- Keep the original publisher and metadata even on a concurrent duplicate.
-  insert into public.videos (platform, external_id, title, creator, catalog_tags)
-    values (p_platform, p_external_id, p_title, p_creator, clean_tags)
+  insert into public.videos (platform, external_id, title, creator, catalog_tags, thumbnail_url)
+    values (p_platform, p_external_id, p_title, p_creator, clean_tags, nullif(p_image, ''))
     on conflict (platform, external_id) do nothing
     returning id into new_id;
   if new_id is null then
@@ -212,9 +220,9 @@ end;
 $$;
 
 revoke all on function public.read_catalog(integer, integer), public.catalog_admin(),
-  public.publish_work(text, text, text, text, text[]), public.remove_work(text)
+  public.publish_work(text, text, text, text, text[], text), public.remove_work(text)
   from public, anon, authenticated, service_role;
 grant execute on function public.read_catalog(integer, integer), public.catalog_admin()
   to anon, authenticated;
-grant execute on function public.publish_work(text, text, text, text, text[]), public.remove_work(text)
+grant execute on function public.publish_work(text, text, text, text, text[], text), public.remove_work(text)
   to authenticated;
