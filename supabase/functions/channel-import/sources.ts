@@ -38,22 +38,23 @@ const biliEnvelope = z.object({
   code: z.number().int(),
   data: z.unknown().optional(),
 });
+const aid = z.number().int().positive();
 const biliPage = z.object({
-  page: z.object({
-    pn: z.number().int().positive(),
-    ps: z.number().int().min(1).max(50),
-    count: z.number().int().nonnegative(),
-  }),
-  list: z.object({ vlist: z.array(z.unknown()).max(50) }),
+  has_more: z.boolean(),
+  total_count: z.number().int().nonnegative(),
+  media_list: z.array(z.unknown()).max(50).nullable(),
 });
 const biliItem = z.object({
-  bvid,
+  id: aid,
+  bv_id: bvid,
+  type: z.literal(2),
   title: label,
-  author: label,
-  mid: z.union([z.number().int().positive(), uid]),
-  created: z.number().int().positive().max(253402300799).optional(),
-  pic: z.string().nullish(),
-  is_pay: z.number().optional(),
+  upper: z.object({ mid: z.union([aid, uid]), name: label }),
+  cover: z.string().nullish(),
+  pubtime: z.number().int().positive().max(253402300799).optional(),
+  rights: z
+    .object({ pay: z.number().optional(), ugc_pay: z.number().optional() })
+    .optional(),
 });
 
 async function bilibili(
@@ -61,78 +62,77 @@ async function bilibili(
   channel: string,
   cursor: string | null,
 ): Promise<ChannelPage> {
-  const pn =
+  const resume =
     cursor === null
-      ? 1
+      ? null
       : parseCursor(
           cursor,
           z.object({
             mid: z.literal(channel),
-            pn: z.number().int().min(2),
+            oid: aid,
+            seen: z.number().int().nonnegative(),
           }),
-        ).pn;
-  const url = new URL("https://api.bilibili.com/x/space/arc/search");
+        );
+  const url = new URL("https://api.bilibili.com/x/v2/medialist/resource/list");
   url.search = new URLSearchParams({
-    mid: channel,
-    pn: String(pn),
-    ps: "30",
-    order: "pubdate",
+    type: "1",
+    biz_id: channel,
+    otype: "2",
+    ps: "20",
+    direction: "false",
+    desc: "true",
+    sort_field: "1",
+    tid: "0",
+    with_current: "false",
+    ...(resume ? { oid: String(resume.oid) } : {}),
   }).toString();
-  const result = biliEnvelope.parse(
-    json(
-      await read(url, {
-        headers: { Referer: "https://space.bilibili.com/" + channel + "/" },
-      }),
-    ),
-  );
+  const result = biliEnvelope.parse(json(await read(url)));
   if ([-352, -412, -799, -509, -403].includes(result.code))
     fail("rate_limited");
   if ([-404, -400, -626].includes(result.code)) fail("not_found");
   if (result.code !== 0) fail("upstream_error");
-  const {
-    page,
-    list: { vlist },
-  } = biliPage.parse(result.data);
-  if (page.pn !== pn || vlist.length > page.ps) fail("upstream_error");
-  const more = page.ps * pn < page.count;
-  if ((more && vlist.length < page.ps) || (!vlist.length && page.count > 0))
-    fail("upstream_error");
+  const page = biliPage.parse(result.data);
+  const list = page.media_list ?? [];
+  const seen = (resume?.seen ?? 0) + list.length;
+  if (!list.length && (page.has_more || (!resume && page.total_count)))
+    fail("invalid_response");
+  if (!page.has_more && seen < page.total_count) fail("incomplete");
   const items: Video[] = [];
-  let name = channel;
-  for (const raw of vlist) {
-    const parsed = biliItem.safeParse(raw);
-    if (!parsed.success) continue;
-    const row = parsed.data;
-    if (String(row.mid) !== channel) continue;
-    name = row.author;
-    if (row.is_pay) continue;
+  let name: string | undefined;
+  for (const raw of list) {
+    const item = biliItem.safeParse(raw);
+    if (!item.success) continue;
+    const row = item.data;
+    if (String(row.upper.mid) !== channel) continue;
+    name = row.upper.name;
+    if (row.rights?.pay || row.rights?.ugc_pay) continue;
     const cover = bilibiliImage.safeParse(
-      row.pic?.replace(/^http:\/\//, "https://"),
+      row.cover?.replace(/^http:\/\//, "https://"),
     );
     items.push({
-      id: row.bvid,
+      id: row.bv_id,
       title: row.title,
-      creator: row.author,
+      creator: name,
       image: cover.data ?? "",
-      publishedAt: row.created
-        ? new Date(row.created * 1000).toISOString()
+      publishedAt: row.pubtime
+        ? new Date(row.pubtime * 1000).toISOString()
         : null,
     });
   }
-  if (
-    vlist.length &&
-    name === channel &&
-    !items.length &&
-    vlist.every((row) => !biliItem.safeParse(row).success)
-  )
-    fail("upstream_error");
+  if (list.length && !name) fail("invalid_response");
+  let next: string | null = null;
+  if (page.has_more) {
+    const tail = z.object({ id: aid }).safeParse(list.at(-1));
+    if (!tail.success || tail.data.id === resume?.oid) fail("invalid_response");
+    next = encodeCursor({ mid: channel, oid: tail.data.id, seen });
+  }
   return {
-    name,
+    name: name ?? channel,
     channelId: channel,
-    total: page.count,
+    total: page.total_count,
     items,
-    next: more ? encodeCursor({ mid: channel, pn: pn + 1 }) : null,
-    skipped: vlist.length - items.length,
+    next,
+    skipped: list.length - items.length,
   };
 }
 

@@ -225,30 +225,36 @@ test("truncated or unknown uploads results never masquerade as a complete channe
 });
 
 const biliRow = {
-  bvid: "BV17x411w7KC",
-  author: owner,
-  mid: 42,
+  id: 117755219090033,
+  bv_id: "BV17x411w7KC",
+  type: 2,
+  upper: { name: owner, mid: 42 },
   title: "演示\n视频",
-  pic: "http://i2.hdslb.com/bfs/archive/poster.jpg",
-  created: 1700000000,
+  cover: "http://i2.hdslb.com/bfs/archive/poster.jpg",
+  pubtime: 1700000000,
+  rights: { pay: 0, ugc_pay: 0 },
 };
-const biliPage = (pn, vlist, count = 3) => ({
+const biliPage = (media_list, has_more = false, total_count = 4) => ({
   code: 0,
-  data: { page: { pn, ps: 2, count }, list: { vlist } },
+  data: { media_list, has_more, total_count },
 });
-test("Bilibili accepts matching public uploads, sanitizes covers, and paginates by count", async () => {
-  const api = mock(
-    biliPage(1, [biliRow, { ...biliRow, mid: 41 }]),
-    biliPage(2, [{ ...biliRow, pic: "https://example.org/poster.jpg" }]),
-  );
+test("Bilibili paginates by last media ID and excludes other authors, paid items and untrusted covers", async () => {
+  const other = { ...biliRow, id: 123, upper: { name: "Other", mid: 7 } };
+  const paid = { ...biliRow, id: 456, rights: { ugc_pay: 1 } };
+  const last = {
+    ...biliRow,
+    id: 789,
+    bv_id: "BV17x411w7KD",
+    cover: "https://example.org/poster.jpg",
+  };
+  const api = mock(biliPage([biliRow, other, paid], true), biliPage([last]));
   const first = await fetchChannelPage(bili, api);
-  assert.equal(first.channelId, "42");
-  assert.equal(first.total, 3);
+  assert.equal(first.total, 4);
   assert.equal(first.name, owner);
-  assert.equal(first.skipped, 1);
+  assert.equal(first.skipped, 2);
   assert.deepEqual(first.items, [
     {
-      id: biliRow.bvid,
+      id: biliRow.bv_id,
       title: "演示 视频",
       creator: owner,
       image: "https://i2.hdslb.com/bfs/archive/poster.jpg",
@@ -258,7 +264,8 @@ test("Bilibili accepts matching public uploads, sanitizes covers, and paginates 
   const second = await fetchChannelPage({ ...bili, cursor: first.next }, api);
   assert.equal(second.items[0].image, "");
   assert.equal(second.next, null);
-  assert.equal(api.calls[1].url.searchParams.get("pn"), "2");
+  assert.equal(api.calls[1].url.searchParams.get("oid"), "456");
+  assert.equal(api.calls[1].url.searchParams.get("biz_id"), "42");
   assert.ok(
     api.calls.every(
       (c) =>
@@ -266,6 +273,16 @@ test("Bilibili accepts matching public uploads, sanitizes covers, and paginates 
         c.init.redirect === "error",
     ),
   );
+});
+test("Bilibili catches unexpectedly truncated lists and stuck anchors", async () => {
+  await assert.rejects(fetchChannelPage(bili, mock(biliPage([biliRow]))), {
+    code: "incomplete",
+  });
+  const api = mock(biliPage([biliRow], true), biliPage([biliRow], true));
+  const first = await fetchChannelPage(bili, api);
+  await assert.rejects(fetchChannelPage({ ...bili, cursor: first.next }, api), {
+    code: "invalid_response",
+  });
 });
 
 test("handles upstream throttling, disabled API access, malformed data and timeouts without retrying requests", async () => {
@@ -276,7 +293,7 @@ test("handles upstream throttling, disabled API access, malformed data and timeo
     [bili, { code: -352 }, "rate_limited"],
     [bili, new Response(null, { status: 412 }), "rate_limited"],
     [bili, new Response(null, { status: 429 }), "rate_limited"],
-    [bili, biliPage(1, []), "upstream_error"],
+    [bili, biliPage([], true), "invalid_response"],
     [bili, new DOMException("request", "TimeoutError"), "timeout"],
     [yt, google("quotaExceeded"), "quota_exceeded"],
     [yt, google("keyInvalid"), "youtube_key"],
