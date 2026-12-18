@@ -1,0 +1,40 @@
+.switcher {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .switcher {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    margin-block: 12px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    background: #efeee8;
+  }
+
+  .switcher button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 4px 6px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: #626158;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .switcher button[aria-current="page"] {
+    border-color: #e7dfd3;
+    background: var(--surface);
+    color: #904427;
+    font-weight: 600;
+    box-shadow: 0 1px 3px #292a2610;
+    cursor: default;
+  }
+}

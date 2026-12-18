@@ -1,4 +1,9 @@
-import type { DemoVideo, Library } from "./demo-library.ts";
+import {
+  librarySchema,
+  storedVideoSchema,
+  type DemoVideo,
+  type Library,
+} from "./demo-library.ts";
 import type { CatalogItem } from "./supabase/catalog.ts";
 
 export function tagIndex(videos: DemoVideo[]) {
@@ -13,14 +18,24 @@ export function tagIndex(videos: DemoVideo[]) {
   return { counts, allTags };
 }
 
-// Only the catalogue decides which public records exist. Old user-created
-// links stay private, even when a matching public post appears later.
+// Earlier snapshots stored personal links without a visibility field.
+function privateLinks(personal: Library) {
+  const refs = new Set(personal.catalogRefs);
+  return personal.videos.filter((v) => v.watchUrl && !refs.has(v.id));
+}
+
 export function libraryView(personal: Library, items: CatalogItem[]) {
   const records = new Map(items.map((item) => [item.video.id, item]));
-  const refs = new Set(personal.catalogRefs);
-  const legacy = personal.videos.filter((v) => v.watchUrl && !refs.has(v.id));
+  const privateVideos = privateLinks(personal);
+  const privateById = new Map(privateVideos.map((v) => [v.id, v]));
   const publicVideos = items.map((item) => item.video);
-  const videos = [...publicVideos, ...legacy.filter((v) => !records.has(v.id))];
+  const videos = [
+    ...publicVideos,
+    ...privateVideos.filter((v) => !records.has(v.id)),
+  ];
+  // Favorites and playlists refer to IDs, so prefer the owner's version
+  // there while the public catalog always keeps its original metadata.
+  const personalVideos = videos.map((v) => privateById.get(v.id) ?? v);
   const visible = new Set(videos.map((v) => v.id));
   const view: Library = {
     ...personal,
@@ -31,18 +46,13 @@ export function libraryView(personal: Library, items: CatalogItem[]) {
       videoIds: list.videoIds.filter((id) => visible.has(id)),
     })),
   };
-  return { view, records, publicVideos, legacy };
+  return { view, records, publicVideos, privateVideos, personalVideos };
 }
 
 // Do not persist a copy of the global library on each account. Private
 // playlists and bookmarks keep references only to works they actually use.
 export function privateSnapshot(personal: Library, next: Library): Library {
-  const refs = new Set(personal.catalogRefs);
-  const keep = new Map(
-    personal.videos
-      .filter((v) => v.watchUrl && !refs.has(v.id))
-      .map((v) => [v.id, v]),
-  );
+  const keep = new Map(privateLinks(personal).map((v) => [v.id, v]));
   const needed = new Set([
     ...next.savedIds,
     ...(next.playlists ?? []).flatMap((p) => p.videoIds),
@@ -54,6 +64,31 @@ export function privateSnapshot(personal: Library, next: Library): Library {
     catalogRefs.push(video.id);
   }
   return { ...next, videos: [...keep.values()], catalogRefs };
+}
+
+export function savePrivateVideo(
+  personal: Library,
+  video: DemoVideo,
+  mode: "add" | "edit",
+): Library | null {
+  const parsed = storedVideoSchema.safeParse(video);
+  if (!parsed.success || !parsed.data.watchUrl) return null;
+  const work = parsed.data;
+  const exists = privateLinks(personal).some((v) => v.id === work.id);
+  if (mode !== (exists ? "edit" : "add")) return null;
+
+  // Compact unused placeholders before applying the snapshot limit. An
+  // existing public bookmark becomes a private copy in the same slot.
+  const snapshot = privateSnapshot(personal, personal);
+  const videos = exists
+    ? snapshot.videos.map((v) => (v.id === work.id ? work : v))
+    : [work, ...snapshot.videos.filter((v) => v.id !== work.id)];
+  const result = librarySchema.safeParse({
+    ...snapshot,
+    videos,
+    catalogRefs: snapshot.catalogRefs?.filter((id) => id !== work.id),
+  });
+  return result.success ? result.data : null;
 }
 
 export function byUploader(

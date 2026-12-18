@@ -4,6 +4,7 @@ import {
   libraryView,
   tagIndex,
   privateSnapshot,
+  savePrivateVideo,
   byUploader,
 } from "../lib/library-view.ts";
 import {
@@ -46,7 +47,7 @@ test("favorites do not turn withdrawn works into private imports", () => {
   assert.deepEqual(saved.catalogRefs, [video.id]);
   assert.equal(saved.videos.length, 1);
   const withdrawn = libraryView(saved, samples);
-  assert.equal(withdrawn.legacy.length, 0);
+  assert.equal(withdrawn.privateVideos.length, 0);
   assert.equal(withdrawn.view.savedIds.length, 0);
 });
 test("private titles and tags survive a public collision without appearing in the catalog", () => {
@@ -54,13 +55,101 @@ test("private titles and tags survive a public collision without appearing in th
     videos: [{ ...video, title: "Secret", tags: ["private"] }],
     savedIds: [],
   };
-  const { view, publicVideos, legacy } = libraryView(old, [record, ...samples]);
+  const { view, publicVideos, privateVideos, personalVideos } = libraryView(
+    old,
+    [record, ...samples],
+  );
   assert.equal(publicVideos[0].title, "Public");
-  assert.equal(legacy[0].title, "Secret");
+  assert.equal(privateVideos[0].title, "Secret");
+  assert.equal(personalVideos[0].title, "Secret");
+  assert.equal(personalVideos.length, 7);
   assert.deepEqual(tagIndex(publicVideos).allTags.includes("private"), false);
-  assert.deepEqual(tagIndex(legacy).allTags, ["private"]);
+  assert.deepEqual(tagIndex(privateVideos).allTags, ["private"]);
   assert.deepEqual(privateSnapshot(old, view).videos, old.videos);
   assert.equal(libraryView(old, samples).publicVideos.length, 6);
+});
+test("adding to a fresh library keeps the link private and drops unused demos", () => {
+  const saved = savePrivateVideo(initialLibrary, video, "add");
+  assert.deepEqual(saved.savedIds, initialLibrary.savedIds);
+  assert.equal(saved.videos.length, 1 + initialLibrary.savedIds.length);
+  assert.deepEqual(saved.catalogRefs, initialLibrary.savedIds);
+  const reloaded = libraryView(JSON.parse(JSON.stringify(saved)), []);
+  assert.deepEqual(reloaded.privateVideos, [video]);
+  assert.deepEqual(reloaded.publicVideos, []);
+  assert.equal(initialLibrary.videos.length, 6);
+});
+
+test("a private copy replaces a bookmarked reference without changing the published work", () => {
+  const library = {
+    videos: [video, demoVideos[0]],
+    savedIds: [video.id],
+    catalogRefs: [video.id, demoVideos[0].id],
+    playlists: [
+      {
+        id: "aa510000-0000-4000-8000-000000000001",
+        name: "Favorites",
+        videoIds: [demoVideos[0].id, video.id],
+      },
+    ],
+    authorNotes: [{ creator: video.creator, description: "A note" }],
+  };
+  const copy = { ...video, title: "My copy", tags: ["private"] };
+  assert.equal(savePrivateVideo(library, copy, "edit"), null);
+  const saved = savePrivateVideo(library, copy, "add");
+  assert.deepEqual(saved.catalogRefs, [demoVideos[0].id]);
+  assert.deepEqual(saved.playlists, library.playlists);
+  assert.deepEqual(saved.savedIds, library.savedIds);
+  assert.deepEqual(saved.authorNotes, library.authorNotes);
+  const edited = savePrivateVideo(saved, { ...copy, title: "Edited" }, "edit");
+  const { publicVideos, personalVideos, view } = libraryView(edited, [
+    record,
+    ...samples,
+  ]);
+  assert.deepEqual(publicVideos[0], video);
+  assert.equal(personalVideos[0].title, "Edited");
+  assert.deepEqual(privateSnapshot(edited, view).videos, edited.videos);
+  const afterRemoval = libraryView(edited, samples);
+  assert.deepEqual(afterRemoval.view.savedIds, [video.id]);
+  assert.deepEqual(afterRemoval.view.playlists, library.playlists);
+  assert.deepEqual(library.videos[0], video);
+});
+
+test("invalid private submissions and duplicates cannot overwrite an existing link", () => {
+  const existing = { videos: [video], savedIds: [] };
+  assert.equal(
+    savePrivateVideo(existing, { ...video, title: "Replace" }, "add"),
+    null,
+  );
+  assert.equal(savePrivateVideo(initialLibrary, video, "edit"), null);
+  for (const invalid of [
+    demoVideos[0],
+    { ...video, title: " " },
+    { ...video, watchUrl: "https://example.org" },
+    { ...video, externalId: "00000000000" },
+    { ...video, tags: Array(21).fill("a") },
+  ]) {
+    assert.equal(savePrivateVideo(initialLibrary, invalid, "add"), null);
+    assert.equal(savePrivateVideo(existing, invalid, "edit"), null);
+  }
+});
+
+test("full private snapshots allow edits and conversion in place, and reject a 501st entry", () => {
+  const videos = Array.from({ length: 499 }, (_, i) => ({
+    ...video,
+    ...parseVideoUrl("https://youtu.be/" + String(i).padStart(11, "0")),
+  }));
+  const full = {
+    videos: [...videos, video],
+    savedIds: [video.id],
+    catalogRefs: [video.id],
+  };
+  const copy = savePrivateVideo(full, video, "add");
+  assert.equal(copy.videos.length, 500);
+  assert.equal(savePrivateVideo(copy, video, "edit").videos.length, 500);
+  const extra = { ...video, ...parseVideoUrl("https://youtu.be/zzzzzzzzzzz") };
+  assert.equal(savePrivateVideo(copy, extra, "add"), null);
+  const nearLimit = { videos: [...videos, demoVideos[0]], savedIds: [] };
+  assert.equal(savePrivateVideo(nearLimit, extra, "add").videos.length, 500);
 });
 test("uploader multi-select matches any selected uploader, not the video creator", () => {
   const { view, records } = libraryView(initialLibrary, [

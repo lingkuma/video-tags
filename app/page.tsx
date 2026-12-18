@@ -39,6 +39,7 @@ import { messages as m } from "@/messages/zh-CN";
 import { Account } from "./account";
 import { useAccountLibrary } from "./use-account-library";
 import { Editor } from "./editor";
+import { LibrarySwitch } from "./library-switch";
 import { WorkTags } from "./work-tags";
 import { PlaylistPanel } from "./playlists";
 
@@ -50,6 +51,7 @@ import { UploaderFilter } from "./uploader-filter";
 import {
   libraryView,
   privateSnapshot,
+  savePrivateVideo,
   byUploader,
   tagIndex,
 } from "@/lib/library-view";
@@ -57,9 +59,9 @@ import { getSupabase } from "@/lib/supabase/browser";
 import { publishWork, removeWork, setWorkTag } from "@/lib/supabase/catalog";
 const tabs = [
   ["library", LayoutGrid],
+  ["personal", LockKeyhole],
   ["saved", Bookmark],
   ["added", Link2],
-  ["legacy", LockKeyhole],
 ] as const;
 type Tab = (typeof tabs)[number][0];
 type Panel =
@@ -127,7 +129,8 @@ function LibraryView({
     view: data,
     publicVideos,
     records,
-    legacy,
+    privateVideos,
+    personalVideos,
   } = libraryView(store.data, catalog.items);
   const names = [
     ...new Set(
@@ -149,23 +152,25 @@ function LibraryView({
   }
   const { section, id } = useCatalogRoute();
   const tab: Tab =
-    section === "saved" || section === "added" || section === "legacy"
+    section === "saved" || section === "added" || section === "personal"
       ? section
       : "library";
   const { playlists = [], authorNotes = [] } = data;
   const playlist =
     section === "playlist" ? playlists.find((p) => p.id === id) : undefined;
-  const byId = new Map(data.videos.map((v) => [v.id, v]));
+  const byId = new Map(personalVideos.map((v) => [v.id, v]));
+  const privateById = new Map(privateVideos.map((v) => [v.id, v]));
+  const isPrivate = (video: DemoVideo) => privateById.get(video.id) === video;
   const work =
     section === "private"
-      ? legacy.find((v) => v.id === id)
+      ? privateById.get(id)
       : section === "work"
-        ? byId.get(id)
+        ? records.get(id)?.video
         : undefined;
   const record =
     work && section !== "private" ? records.get(work.id) : undefined;
   const authors = new Map<string, string>();
-  for (const { creator } of [...authorNotes, ...data.videos])
+  for (const { creator } of [...authorNotes, ...publicVideos, ...privateVideos])
     if (creator.trim()) authors.set(authorKey(creator), creator);
   const author = section === "author" ? authors.get(authorKey(id)) : undefined;
   const special = ["author", "playlist", "work", "private"].includes(section);
@@ -176,6 +181,9 @@ function LibraryView({
   const [platform, setPlatform] = useState<Platform | "all">("all");
   const [filters, setFilters] = useState<string[]>([]);
   const [panel, setPanel] = useState<Panel>("help");
+  const [choice, setChoice] = useState<"private" | "public">("private");
+  const visibility =
+    panel === "add" ? choice : panel === "edit" ? "private" : "public";
   const [editing, setEditing] = useState<DemoVideo>();
 
   const dialog = useRef<HTMLDialogElement>(null);
@@ -196,22 +204,32 @@ function LibraryView({
     return () => window.removeEventListener("keydown", keyboard);
   }, []);
 
-  const { videos, savedIds } = data;
+  const { savedIds } = data;
   const lists = {
     library: publicVideos,
-    saved: videos.filter((video) => savedIds.includes(video.id)),
+    saved: personalVideos.filter((video) => savedIds.includes(video.id)),
     added: publicVideos.filter((v) => records.get(v.id)?.mine),
-    legacy,
+    personal: privateVideos,
   };
   const entries = playlist
     ? playlist.videoIds.flatMap((key) => byId.get(key) ?? [])
     : author
-      ? videos.filter((v) => authorKey(v.creator) === authorKey(author))
+      ? [
+          ...new Map(
+            [...publicVideos, ...privateVideos]
+              .filter((v) => authorKey(v.creator) === authorKey(author))
+              .map((v) => [v.id, v]),
+          ).values(),
+        ]
       : lists[tab];
   const privateDetail = !!work && !record;
-  const { counts, allTags } = tagIndex(privateDetail ? legacy : entries);
+  const { counts, allTags } = tagIndex(privateDetail ? privateVideos : entries);
   const results = filterDemoVideos(
-    byUploader(entries, records, uploaders),
+    byUploader(
+      uploaders.length ? entries.filter((v) => !isPrivate(v)) : entries,
+      records,
+      uploaders,
+    ),
     query,
     filters,
     platform,
@@ -268,7 +286,8 @@ function LibraryView({
 
   function show(kind: Panel, video?: DemoVideo) {
     if ((kind === "add" || kind === "edit") && !editable) return;
-    if ((kind === "add" || kind === "share") && !user) return signIn();
+    if (kind === "add") setChoice("private");
+    if (kind === "share" && !user) return signIn();
     setNotice("");
     setPublishError("");
     setPanel(kind);
@@ -283,14 +302,22 @@ function LibraryView({
 
   async function save(video: DemoVideo) {
     if (!editable) return;
-    if (panel === "edit" && editing) {
-      if (legacy.some((v) => v.id === video.id)) {
-        store.update({
-          ...store.data,
-          videos: store.data.videos.map((v) => (v.id === video.id ? video : v)),
-        });
+    if (visibility === "private") {
+      if (panel === "edit" && editing?.id !== video.id) return;
+      const next = savePrivateVideo(
+        store.data,
+        video,
+        panel === "edit" ? "edit" : "add",
+      );
+      if (!next) {
+        setPublishError(
+          privateById.has(video.id) ? m.invalidSubmission : m.personalLimit,
+        );
+        return;
       }
-      close();
+      store.update(next);
+      if (panel === "edit") close();
+      else navigate("private", video.id);
       return;
     }
     if (!user) return;
@@ -384,7 +411,7 @@ function LibraryView({
 
   function selectFromIndex(tag: string) {
     if (work || missing) {
-      navigate(privateDetail ? "legacy" : "library");
+      navigate(privateDetail ? "personal" : "library");
       setFilters([tag]);
       return;
     }
@@ -394,7 +421,7 @@ function LibraryView({
   }
 
   function creatorLink(video: DemoVideo) {
-    if (!video.creator && records.has(video.id))
+    if (!video.creator && !isPrivate(video))
       return <span className="creator author-link">{m.noName}</span>;
     return (
       <button
@@ -432,19 +459,17 @@ function LibraryView({
       <aside>
         <Brand />
         <nav aria-label={m.nav}>
-          {tabs
-            .filter(([name]) => name !== "legacy" || legacy.length > 0)
-            .map(([name, Icon]) => (
-              <button
-                key={name}
-                aria-current={!special && tab === name ? "page" : undefined}
-                onClick={() => navigate(name)}
-              >
-                <Icon />
-                {m[name]}
-                <small>{lists[name].length}</small>
-              </button>
-            ))}
+          {tabs.map(([name, Icon]) => (
+            <button
+              key={name}
+              aria-current={!special && tab === name ? "page" : undefined}
+              onClick={() => navigate(name)}
+            >
+              <Icon />
+              {m[name]}
+              <small>{lists[name].length}</small>
+            </button>
+          ))}
           <button
             aria-current={playlist ? "page" : undefined}
             onClick={() => show("playlists")}
@@ -499,7 +524,8 @@ function LibraryView({
               placeholder={m.search}
               value={query}
               onChange={(e) => {
-                if (work || missing) navigate("library");
+                if (work || missing)
+                  navigate(privateDetail ? "personal" : "library");
                 setQuery(e.target.value);
               }}
             />
@@ -578,9 +604,11 @@ function LibraryView({
         )}
         {special && (
           <div className="crumb">
-            <button onClick={() => navigate("library")}>
+            <button
+              onClick={() => navigate(privateDetail ? "personal" : "library")}
+            >
               <ArrowLeft size={15} />
-              {m.library}
+              {privateDetail ? m.personal : m.library}
             </button>
             {playlist && (
               <button onClick={() => show("playlists")}>
@@ -622,7 +650,10 @@ function LibraryView({
                     )}
                   </>
                 ) : (
-                  m.legacy
+                  <>
+                    <LockKeyhole size={14} />
+                    {user ? m.privateOnly : m.localOnly}
+                  </>
                 )}
               </div>
               <div className="card-tags">
@@ -658,11 +689,15 @@ function LibraryView({
                 )}
                 {!record && (
                   <button
-                    className="primary"
+                    className="secondary"
                     disabled={!editable}
-                    onClick={() => show("share", work)}
+                    onClick={() =>
+                      records.has(work.id)
+                        ? navigate("work", work.id)
+                        : show("share", work)
+                    }
                   >
-                    {m.share}
+                    {records.has(work.id) ? m.viewPublic : m.share}
                   </button>
                 )}
                 {record && catalog.admin && (
@@ -689,6 +724,9 @@ function LibraryView({
           </section>
         ) : (
           <>
+            {!special && (tab === "library" || tab === "personal") && (
+              <LibrarySwitch active={tab} onChange={(next) => navigate(next)} />
+            )}
             <div className="heading">
               <h1>{heading}</h1>
               <span role="status">{m.count(results.length)}</span>
@@ -710,16 +748,11 @@ function LibraryView({
                 <ChevronDown />
               </label>
             </div>
-            {tab === "legacy" && <p className="catalog-tip">{m.oldHint}</p>}
-            {tab === "library" && !special && legacy.length > 0 && (
-              <button
-                className="catalog-tip legacy-link"
-                onClick={() => navigate("legacy")}
-              >
+            {tab === "personal" && (
+              <p className="catalog-tip">
                 <LockKeyhole size={14} />
-                {m.legacy} · {legacy.length}
-                <ChevronRight size={15} />
-              </button>
+                {user ? m.privateOnly : m.localOnly}
+              </p>
             )}
             {author && (
               <AuthorIntro
@@ -748,7 +781,7 @@ function LibraryView({
                   </button>
                 ))}
               </div>
-              {tab !== "legacy" && (
+              {tab !== "personal" && (
                 <UploaderFilter
                   names={names}
                   selected={uploaders}
@@ -784,6 +817,7 @@ function LibraryView({
 
             <section className="grid-v" aria-label={heading}>
               {results.map((video) => {
+                const personal = isPrivate(video);
                 const image = coverFor(video);
                 const position = playlist?.videoIds.indexOf(video.id) ?? -1;
                 const member = playlists.some((p) =>
@@ -812,10 +846,7 @@ function LibraryView({
                     <button
                       className={`cover ${video.platform}`}
                       onClick={() =>
-                        navigate(
-                          tab === "legacy" ? "private" : "work",
-                          video.id,
-                        )
+                        navigate(personal ? "private" : "work", video.id)
                       }
                       aria-label={m.details(video.title)}
                       style={
@@ -844,6 +875,9 @@ function LibraryView({
                           )}
                         </span>
                         {m.platforms[video.platform]}
+                        {personal && (
+                          <LockKeyhole aria-label={m.personal} size={13} />
+                        )}
                       </span>
                       {video.duration && (
                         <span className="duration">{video.duration}</span>
@@ -867,10 +901,7 @@ function LibraryView({
                     <div className="title">
                       <button
                         onClick={() =>
-                          navigate(
-                            tab === "legacy" ? "private" : "work",
-                            video.id,
-                          )
+                          navigate(personal ? "private" : "work", video.id)
                         }
                       >
                         {video.title}
@@ -913,7 +944,7 @@ function LibraryView({
                           {tag}
                         </button>
                       ))}
-                      {tab !== "legacy" && records.has(video.id) ? (
+                      {!personal ? (
                         <PublicTagButton
                           video={video}
                           onOpen={() => show("workTags", video)}
@@ -945,7 +976,9 @@ function LibraryView({
                       ? m.listHint
                       : tab === "saved"
                         ? m.favoriteHint
-                        : m.addedHint}
+                        : tab === "personal"
+                          ? m.privateHint
+                          : m.addedHint}
                 </p>
                 <button
                   className="primary"
@@ -976,7 +1009,9 @@ function LibraryView({
               key={index}
               disabled={index === 2 && !editable}
               aria-current={
-                (index === 0 && tab === "library" && !special) ||
+                (index === 0 &&
+                  (tab === "library" || tab === "personal") &&
+                  !special) ||
                 (index === 3 && !!playlist) ||
                 (index === 1 && tab === "saved")
                   ? "page"
@@ -1044,12 +1079,10 @@ function LibraryView({
               </button>
             </div>
             <p>{m.publicInfo}</p>
-            {legacy.length > 0 && (
-              <button className="secondary" onClick={() => navigate("legacy")}>
-                {m.legacy}
-                <ChevronRight />
-              </button>
-            )}
+            <button className="secondary" onClick={() => navigate("personal")}>
+              {m.personal}
+              <ChevronRight />
+            </button>
             <p>{user ? m.cloudText : m.localText}</p>
             <p>{m.helpText}</p>
             <p>{m.examples}</p>
@@ -1118,13 +1151,33 @@ function LibraryView({
           <Editor
             key={editing?.id ?? "new"}
             video={editing}
-            tags={tagIndex(panel === "edit" ? legacy : publicVideos).allTags}
+            tags={
+              tagIndex(visibility === "private" ? privateVideos : publicVideos)
+                .allTags
+            }
             duplicate={false}
-            publicMode={panel === "add" || panel === "share"}
+            visibility={visibility}
+            onVisibilityChange={
+              panel === "add"
+                ? (value) => {
+                    setChoice(value);
+                    setPublishError("");
+                  }
+                : undefined
+            }
+            signedIn={!!user}
+            onSignIn={signIn}
+            onExisting={(video) =>
+              navigate(visibility === "private" ? "private" : "work", video.id)
+            }
             busy={submitting}
             publishError={publishError}
-            full={videos.length >= 500}
-            existing={byId}
+            full={privateVideos.length >= 500}
+            existing={
+              visibility === "private"
+                ? privateById
+                : new Map(publicVideos.map((v) => [v.id, v]))
+            }
             onSave={save}
             close={close}
           />

@@ -7,7 +7,7 @@ type Section =
   | "saved"
   | "library"
   | "added"
-  | "legacy"
+  | "personal"
   | "private";
 export function catalogLink(section: Section, id = "") {
   return "#/" + section + (id ? "/" + encodeURIComponent(id) : "");
@@ -25,13 +25,13 @@ export function useCatalogRoute() {
     () => "",
   );
   const match =
-    /^#\/(work|author|playlist|saved|library|added|legacy|private)(?:\/([^/]+))?$/.exec(
+    /^#\/(work|author|playlist|saved|library|added|legacy|personal|private)(?:\/([^/]+))?$/.exec(
       hash,
     );
   try {
     if (match)
       return {
-        section: match[1] as Section,
+        section: (match[1] === "legacy" ? "personal" : match[1]) as Section,
         id: decodeURIComponent(match[2] ?? ""),
       };
   } catch {
