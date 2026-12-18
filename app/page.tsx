@@ -33,6 +33,7 @@ import {
   authorKey,
   type Library,
   filterDemoVideos,
+  removeVideo,
   type DemoVideo,
   type Platform,
 } from "@/lib/demo-library";
@@ -461,6 +462,20 @@ function LibraryView({
     }
   }
 
+  function removePrivate(video: DemoVideo) {
+    if (
+      !editable ||
+      !privateById.has(video.id) ||
+      !window.confirm(m.removePrivateConfirm(video.title))
+    )
+      return;
+    // Use the raw account snapshot: the view-level update helper intentionally
+    // preserves private links, which would otherwise put this video back.
+    store.update(removeVideo(store.data, video.id));
+    navigate("personal");
+    setNotice(m.privateRemoved);
+  }
+
   function toggleSaved(id: string) {
     update({
       ...data,
@@ -764,6 +779,16 @@ function LibraryView({
                   >
                     <Pencil />
                     {m.edit}
+                  </button>
+                )}
+                {privateDetail && (
+                  <button
+                    className="secondary unpublish"
+                    disabled={!editable}
+                    onClick={() => removePrivate(work)}
+                  >
+                    <Trash2 />
+                    {m.remove}
                   </button>
                 )}
                 {!record && (

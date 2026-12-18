@@ -32,6 +32,9 @@ export const messages = {
   unpublishConfirm:
     "确认从全站下架这部作品？下架后不再出现在公共作品库，其他人也不能重复发布。",
   unpublishDone: "作品已从公共作品库下架。",
+  removePrivateConfirm: (title: string) =>
+    `确认从我的私人影片中移除「${title}」？这也会将它从收藏和播放列表中移除。`,
+  privateRemoved: "影片已从私人影片中移除。",
   personalLimit: "个人库已达 500 部上限，请先整理收藏和播放列表。",
   publicInfo:
     "添加视频时可以选择私人或公开。公开发布需要登录，所有人都能看到公开作品，只有管理员能下架。",
