@@ -16,6 +16,17 @@
 .importButton:hover {
   background: var(--soft-accent);
 }
+.spacer {
+  flex: 1;
+}
+.moreLinks {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.moreLinks button {
+  min-height: 42px;
+  white-space: nowrap;
+}
 .notice,
 .mobileCount,
 .new {

@@ -41,7 +41,7 @@ export function AddMode({
   );
 }
 
-export function useImports(signedIn: boolean, onProgress: () => void) {
+export function useImports(admin: boolean, onProgress: () => void) {
   const [jobs, setJobs] = useState<ChannelJob[]>([]);
   const [failed, setFailed] = useState(false);
   const seq = useRef(0);
@@ -50,7 +50,7 @@ export function useImports(signedIn: boolean, onProgress: () => void) {
     seq.current++;
   }, []);
   const reload = useCallback(async () => {
-    if (!signedIn) return;
+    if (!admin) return;
     const client = getSupabase();
     if (!client) return;
     const token = ++seq.current;
@@ -72,10 +72,10 @@ export function useImports(signedIn: boolean, onProgress: () => void) {
     } catch {
       if (token === seq.current) setFailed(true);
     }
-  }, [signedIn, onProgress]);
+  }, [admin, onProgress]);
   const active = jobs.some(isPending);
   useEffect(() => {
-    if (!signedIn) return;
+    if (!admin) return;
     const check = () => {
       if (!document.hidden) void reload();
     };
@@ -86,16 +86,21 @@ export function useImports(signedIn: boolean, onProgress: () => void) {
       document.removeEventListener("visibilitychange", check);
       invalidate();
     };
-  }, [reload, invalidate, signedIn]);
+  }, [reload, invalidate, admin]);
   useEffect(() => {
-    if (!signedIn || (!active && !failed)) return;
+    if (!admin || (!active && !failed)) return;
     const timer = setInterval(() => {
       if (!document.hidden) void reload();
     }, 15000);
     return () => clearInterval(timer);
-  }, [active, failed, reload, signedIn]);
+  }, [active, failed, reload, admin]);
 
-  return { jobs, failed, reload, active: jobs.filter(isPending) };
+  return {
+    jobs: admin ? jobs : [],
+    failed: admin && failed,
+    reload,
+    active: admin ? jobs.filter(isPending) : [],
+  };
 }
 
 export function QueueStatus({
@@ -125,21 +130,12 @@ export function QueueStatus({
 }
 
 type Props = {
-  signedIn: boolean;
-  signIn: () => void;
   queue: ReturnType<typeof useImports>;
   following: Set<string>;
   onFollow: (id: string) => Promise<boolean>;
   onView: (name: string) => void;
 };
-export function ChannelImport({
-  signedIn,
-  signIn,
-  queue,
-  onView,
-  following,
-  onFollow,
-}: Props) {
+export function ChannelImport({ queue, onView, following, onFollow }: Props) {
   const [input, setInput] = useState("");
   const [watchOnly, setWatchOnly] = useState(false);
   const source = parseChannel(input);
@@ -149,7 +145,6 @@ export function ChannelImport({
   const { jobs, failed, reload } = queue;
   async function submit(job?: ChannelJob) {
     if (busy) return;
-    if (!signedIn) return signIn();
     const client = getSupabase();
     if (!client) return;
     setError("");
@@ -227,33 +222,25 @@ export function ChannelImport({
         </div>
         <p>{watchOnly ? m.watchHint : m.hint}</p>
         {source?.platform === "bilibili" && <p>{m.bilibiliHint}</p>}
-        {signedIn ? (
-          <button className="primary" disabled={busy || !source}>
-            <CloudDownload />
-            {watchOnly ? m.watchConfirm : m.confirm}
-          </button>
-        ) : (
-          <button type="button" className="primary" onClick={signIn}>
-            {watchOnly ? m.loginWatch : m.login}
-          </button>
-        )}
+        <button className="primary" disabled={busy || !source}>
+          <CloudDownload />
+          {watchOnly ? m.watchConfirm : m.confirm}
+        </button>
         <p>{watchOnly ? m.watchBg : m.bg}</p>
       </form>
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
-      {signedIn && (
-        <div className={styles.row}>
-          <strong>{m.jobs}</strong>
-          <button
-            aria-label={m.refresh}
-            onClick={() => void reload()}
-            disabled={busy}
-          >
-            <RefreshCw size={15} />
-            {m.refresh}
-          </button>
-        </div>
-      )}
+      <div className={styles.row}>
+        <strong>{m.jobs}</strong>
+        <button
+          aria-label={m.refresh}
+          onClick={() => void reload()}
+          disabled={busy}
+        >
+          <RefreshCw size={15} />
+          {m.refresh}
+        </button>
+      </div>
       {failed && <p role="alert">{m.loadError}</p>}
       {jobs.map((job) => {
         const channel = job.channel_id;

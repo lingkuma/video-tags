@@ -63,6 +63,27 @@ export function useCatalog(
       window.removeEventListener("focus", onFocus);
     };
   }, [refresh]);
+
+  // Only remove confirmed public IDs locally. Leave the personal snapshot
+  // alone, including private videos that share an ID with a removed work.
+  const reconcileRemoved = useCallback(
+    (ids: string[]) => {
+      if (ids.length) {
+        const removed = new Set(ids);
+        setCatalog(
+          (current) =>
+            current && {
+              ...current,
+              items: current.items.filter(
+                ({ video }) => !removed.has(video.id),
+              ),
+            },
+        );
+      }
+      return refresh();
+    },
+    [refresh],
+  );
   return {
     items: catalog?.items ?? preview,
     admin: catalog?.admin ?? false,
@@ -70,5 +91,6 @@ export function useCatalog(
     loaded: !!catalog,
     error,
     refresh,
+    reconcileRemoved,
   };
 }

@@ -6,7 +6,6 @@ export const importMessages = {
   watchHint:
     "首次只记录当前进度。后续新视频会进入公共作品库，你会在「频道更新」收到站内提醒。",
   watchConfirm: "确认关注更新",
-  loginWatch: "登录后关注",
   watchBg: "后台约每小时检查一次。关注列表和已读记录仅自己可见。",
   tab: "频道导入",
   single: "单条视频",
@@ -26,7 +25,6 @@ export const importMessages = {
   format: "支持 YouTube 频道网址、@用户名、UC 编号及 B 站空间网址、UID。",
   invalid: "请粘贴频道主页，单条视频请切换到「单条视频」。",
   confirm: "确认公开导入",
-  login: "登录后导入频道",
   bg: "关掉网页也会继续。重复和已下架的作品会跳过，停止任务会保留已导入的作品。",
   loadError: "暂时无法读取进度，请刷新后再试。",
   problem: "暂未确认操作结果，请先刷新进度。",

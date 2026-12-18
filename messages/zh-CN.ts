@@ -3,6 +3,7 @@ export const messages = {
   library: "公共作品库",
   updates: "频道更新",
   imports: "导入频道",
+  manage: "作品管理",
   shortTabs: { library: "公开", personal: "私人", updates: "更新" },
   noUpdates: "还没有新视频。首次关注后，只提醒之后发现的新作品。",
   more: (shown: number, total: number) => "加载更多 · " + shown + " / " + total,

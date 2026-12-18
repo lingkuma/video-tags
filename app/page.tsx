@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   ArrowLeft,
   ArrowUp,
@@ -26,6 +27,7 @@ import {
   Play,
   Plus,
   Search,
+  ShieldCheck,
   Tags,
   X,
 } from "lucide-react";
@@ -59,7 +61,11 @@ import { LibrarySwitch } from "./library-switch";
 import { WorkTags } from "./work-tags";
 import { PlaylistPanel } from "./playlists";
 
-import { useCatalogRoute, catalogLink } from "./catalog-route";
+import {
+  canManageCatalog,
+  useCatalogRoute,
+  catalogLink,
+} from "./catalog-route";
 import { AuthorIntro, WorkPlayer, coverFor } from "./details";
 
 import { useCatalog } from "./use-catalog";
@@ -73,6 +79,19 @@ import {
 } from "@/lib/library-view";
 import { getSupabase } from "@/lib/supabase/browser";
 import { publishWork, removeWork, setWorkTag } from "@/lib/supabase/catalog";
+
+const CatalogManagement = dynamic(
+  () =>
+    import("./catalog-management").then((module) => module.CatalogManagement),
+  {
+    loading: () => (
+      <p role="status" className="sync">
+        {m.catalogLoading}
+      </p>
+    ),
+  },
+);
+
 const tabs = [
   ["library", LayoutGrid],
   ["updates", Bell],
@@ -147,6 +166,7 @@ function LibraryView({
 }) {
   const { storageStatus, cloudStatus, user } = store;
   const catalog = useCatalog(store.ready, store.configured, user?.id);
+  const admin = canManageCatalog(store, catalog);
   const feed = useChannelFeed(
     store.ready && store.configured,
     user?.id,
@@ -166,7 +186,7 @@ function LibraryView({
     void refreshCatalog();
     void refreshFeed();
   }, [refreshCatalog, refreshFeed]);
-  const queue = useImports(!!user && store.configured, refreshImports);
+  const queue = useImports(admin, refreshImports);
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState("");
   const [publishError, setPublishError] = useState("");
@@ -197,7 +217,9 @@ function LibraryView({
     }
     store.update(snapshot);
   }
-  const { section, id } = useCatalogRoute();
+  const { section, id } = useCatalogRoute(admin);
+  const managing = section === "manage";
+  const managementClient = managing && admin ? getSupabase() : null;
   const tab: Tab =
     section === "saved" ||
     section === "added" ||
@@ -252,7 +274,10 @@ function LibraryView({
         !document.querySelector("dialog[open]")
       ) {
         e.preventDefault();
-        search.current?.focus();
+        const input =
+          search.current ??
+          document.querySelector<HTMLInputElement>('main input[type="search"]');
+        input?.focus();
       }
     }
     window.addEventListener("keydown", keyboard);
@@ -356,7 +381,10 @@ function LibraryView({
   }
 
   function show(kind: Panel, video?: DemoVideo) {
-    if (kind === "imports") void queue.reload();
+    if (kind === "imports") {
+      if (!admin) return;
+      void queue.reload();
+    }
     if ((kind === "add" || kind === "edit") && !editable) return;
     if (kind === "add") setChoice("private");
     if (kind === "share" && !user) return signIn();
@@ -450,7 +478,7 @@ function LibraryView({
 
   async function unpublish() {
     if (
-      !catalog.admin ||
+      !admin ||
       !work ||
       !record ||
       !editable ||
@@ -462,7 +490,8 @@ function LibraryView({
     setSubmitting(true);
     try {
       await removeWork(client, work.id);
-      const latest = await catalog.refresh();
+      const latest = await catalog.reconcileRemoved([work.id]);
+      void refreshFeed();
       navigate("library");
       setNotice(latest ? m.unpublishDone : m.offlineSuccess);
     } catch {
@@ -496,7 +525,7 @@ function LibraryView({
   }
 
   function selectFromIndex(tag: string) {
-    if (work || missing) {
+    if (work || missing || managing) {
       navigate(privateDetail ? "personal" : "library");
       setFilters([tag]);
       return;
@@ -548,7 +577,9 @@ function LibraryView({
           {tabs.map(([name, Icon]) => (
             <button
               key={name}
-              aria-current={!special && tab === name ? "page" : undefined}
+              aria-current={
+                !special && !managing && tab === name ? "page" : undefined
+              }
               onClick={() => navigate(name)}
             >
               <Icon />
@@ -568,10 +599,21 @@ function LibraryView({
             {m.playlists}
             <small>{playlists.length}</small>
           </button>
-          <button onClick={() => show("imports")}>
-            <CloudDownload />
-            {m.imports}
-          </button>
+          {admin && (
+            <>
+              <button onClick={() => show("imports")}>
+                <CloudDownload />
+                {m.imports}
+              </button>
+              <button
+                aria-current={managing ? "page" : undefined}
+                onClick={() => navigate("manage")}
+              >
+                <ShieldCheck />
+                {m.manage}
+              </button>
+            </>
+          )}
           <button
             aria-current={author ? "page" : undefined}
             onClick={() => show("authors")}
@@ -609,26 +651,30 @@ function LibraryView({
       <main>
         <header>
           <Brand />
-          <label className="search">
-            <Search />
-            <input
-              ref={search}
-              type="search"
-              aria-label={m.search}
-              placeholder={m.search}
-              value={query}
-              onChange={(e) => {
-                if (work || missing)
-                  navigate(privateDetail ? "personal" : "library");
-                setQuery(e.target.value);
-              }}
-            />
-            <kbd>Ctrl K</kbd>
-          </label>
+          {managing ? (
+            <div className={hub.spacer} />
+          ) : (
+            <label className="search">
+              <Search />
+              <input
+                ref={search}
+                type="search"
+                aria-label={m.search}
+                placeholder={m.search}
+                value={query}
+                onChange={(e) => {
+                  if (work || missing)
+                    navigate(privateDetail ? "personal" : "library");
+                  setQuery(e.target.value);
+                }}
+              />
+              <kbd>Ctrl K</kbd>
+            </label>
+          )}
           <Account
             binding={binding}
             nickname={catalog.nickname}
-            admin={catalog.admin}
+            admin={admin}
             user={user}
             ready={store.ready}
             configured={store.configured}
@@ -636,15 +682,17 @@ function LibraryView({
             onRecovered={store.finishRecovery}
             busy={store.busy || submitting}
           />
-          <button
-            className={hub.importButton}
-            onClick={() => show("imports")}
-            title={m.imports}
-            aria-label={m.imports}
-          >
-            <CloudDownload size={16} />
-            <span>{m.imports}</span>
-          </button>
+          {admin && (
+            <button
+              className={hub.importButton}
+              onClick={() => show("imports")}
+              title={m.imports}
+              aria-label={m.imports}
+            >
+              <CloudDownload size={16} />
+              <span>{m.imports}</span>
+            </button>
+          )}
           <button
             className="primary"
             disabled={!editable}
@@ -655,7 +703,7 @@ function LibraryView({
           </button>
         </header>
 
-        <QueueStatus queue={queue} onOpen={() => show("imports")} />
+        {admin && <QueueStatus queue={queue} onOpen={() => show("imports")} />}
         {catalog.error ? (
           <p role="alert" className="storage-warning">
             {m.catalogError}{" "}
@@ -729,7 +777,19 @@ function LibraryView({
             )}
           </div>
         )}
-        {missing ? (
+        {managementClient && user ? (
+          <CatalogManagement
+            key={user.id}
+            items={catalog.items}
+            userId={user.id}
+            client={managementClient}
+            onRemoved={(ids) => {
+              void catalog.reconcileRemoved(ids);
+              void refreshFeed();
+            }}
+            onClose={() => navigate("library")}
+          />
+        ) : missing ? (
           editable && <p>{m.missing}</p>
         ) : work ? (
           <section className="work-detail">
@@ -815,7 +875,7 @@ function LibraryView({
                     {records.has(work.id) ? m.viewPublic : m.share}
                   </button>
                 )}
-                {record && catalog.admin && (
+                {record && admin && (
                   <button
                     className="secondary unpublish"
                     disabled={!editable}
@@ -879,7 +939,7 @@ function LibraryView({
                   setSelectedChannel(key);
                   clearFilters();
                 }}
-                onImport={() => show("imports")}
+                onImport={admin ? () => show("imports") : undefined}
                 signedIn={!!user}
                 signIn={signIn}
               />
@@ -1186,7 +1246,9 @@ function LibraryView({
               aria-current={
                 (index === 0 &&
                   (tab === "library" || tab === "personal") &&
-                  !special) ||
+                  !special &&
+                  !managing) ||
+                (index === 4 && managing) ||
                 (index === 3 && !!playlist) ||
                 (index === 1 && tab === "saved")
                   ? "page"
@@ -1225,15 +1287,17 @@ function LibraryView({
       >
         <div className="dialog-head">
           <h2 id="panel-title">
-            {panel === "playlists" && editing
-              ? m.addPlaylist
-              : panel === "index"
-                ? m.index
-                : panel === "help"
-                  ? user
-                    ? m.cloudHelp
-                    : m.localHelp
-                  : m[panel]}
+            {panel === "imports" && !admin
+              ? m.denied
+              : panel === "playlists" && editing
+                ? m.addPlaylist
+                : panel === "index"
+                  ? m.index
+                  : panel === "help"
+                    ? user
+                      ? m.cloudHelp
+                      : m.localHelp
+                    : m[panel]}
           </h2>
           <button
             disabled={submitting}
@@ -1244,36 +1308,44 @@ function LibraryView({
             <X />
           </button>
         </div>
-        {(panel === "add" || panel === "imports") && (
+        {admin && (panel === "add" || panel === "imports") && (
           <AddMode
             bulk={panel === "imports"}
             onChange={() => show(panel === "add" ? "imports" : "add")}
           />
         )}
         {panel === "imports" ? (
-          <ChannelImport
-            signedIn={!!user}
-            signIn={signIn}
-            queue={queue}
-            following={following}
-            onFollow={(channel) => feed.follow(channel, true)}
-            onView={(name) => {
-              navigate("library");
-              setQuery(name);
-            }}
-          />
+          admin && (
+            <ChannelImport
+              queue={queue}
+              following={following}
+              onFollow={(channel) => feed.follow(channel, true)}
+              onView={(name) => {
+                navigate("library");
+                setQuery(name);
+              }}
+            />
+          )
         ) : panel === "help" ? (
           <>
-            <div className="more-links">
+            <div className={`more-links ${hub.moreLinks}`}>
               <button onClick={() => navigate("updates")}>
                 <Bell size={18} />
                 {m.updates}
                 {unread > 0 && <b className={hub.notice}>{unread}</b>}
               </button>
-              <button onClick={() => show("imports")}>
-                <CloudDownload size={18} />
-                {m.imports}
-              </button>
+              {admin && (
+                <>
+                  <button onClick={() => show("imports")}>
+                    <CloudDownload size={18} />
+                    {m.imports}
+                  </button>
+                  <button onClick={() => navigate("manage")}>
+                    <ShieldCheck size={18} />
+                    {m.manage}
+                  </button>
+                </>
+              )}
               <button onClick={() => show("authors")}>
                 <UserRound size={18} />
                 {m.authors}

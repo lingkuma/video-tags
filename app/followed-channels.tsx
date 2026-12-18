@@ -17,7 +17,7 @@ type Props = {
   feed: ReturnType<typeof useChannelFeed>;
   selected: string | null;
   onSelect: (channelId: string | null) => void;
-  onImport: () => void;
+  onImport?: () => void;
   signedIn: boolean;
   signIn: () => void;
 };
@@ -139,10 +139,12 @@ export function FollowedChannels({
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <button type="button" onClick={onImport}>
-            <Plus size={15} />
-            {m.import}
-          </button>
+          {onImport && (
+            <button type="button" onClick={onImport}>
+              <Plus size={15} />
+              {m.import}
+            </button>
+          )}
         </div>
         <ul className={s.list}>
           {matches.map((item) => (

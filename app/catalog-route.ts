@@ -8,6 +8,7 @@ type Section =
   | "library"
   | "added"
   | "updates"
+  | "manage"
   | "personal"
   | "private";
 export function catalogLink(section: Section, id = "") {
@@ -19,12 +20,31 @@ function subscribe(notify: () => void) {
   return () => window.removeEventListener("hashchange", notify);
 }
 
-export function useCatalogRoute() {
-  const hash = useSyncExternalStore(
-    subscribe,
-    () => window.location.hash,
-    () => "",
+export function canManageCatalog(
+  account: {
+    ready: boolean;
+    configured: boolean;
+    recovery: boolean;
+    user: { id: string } | null;
+  },
+  catalog: { loaded: boolean; admin: boolean; error: boolean },
+) {
+  // The catalog and authenticated profile are loaded together. Never enable
+  // management from the first-page preview or a stale profile after an error.
+  return Boolean(
+    account.ready &&
+    account.configured &&
+    account.user?.id &&
+    !account.recovery &&
+    catalog.loaded &&
+    !catalog.error &&
+    catalog.admin === true,
   );
+}
+
+export function parseCatalogRoute(hash: string, admin: boolean) {
+  if (hash === "#/manage" && admin)
+    return { section: "manage" as const, id: "" };
   const match =
     /^#\/(work|author|playlist|saved|library|added|legacy|personal|private|updates)(?:\/([^/]+))?$/.exec(
       hash,
@@ -39,4 +59,13 @@ export function useCatalogRoute() {
     // Malformed deep links and Auth redirects fall back to the library.
   }
   return { section: "library" as const, id: "" };
+}
+
+export function useCatalogRoute(admin: boolean) {
+  const hash = useSyncExternalStore(
+    subscribe,
+    () => window.location.hash,
+    () => "",
+  );
+  return parseCatalogRoute(hash, admin);
 }

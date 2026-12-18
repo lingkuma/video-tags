@@ -17,7 +17,7 @@ export const feedMessages = {
   checked: (time: string) => "上次检查 " + time,
   count: (n: number) => n + " 条未读",
   search: "搜索频道名称或 ID",
-  empty: "还没有导入频道。导入后即可在这里关注。",
+  empty: "暂时没有可关注的频道。",
   noMatch: "没有找到匹配的频道。",
   explain: "关注后，频道发布的新视频会出现在这里。",
 } as const;
