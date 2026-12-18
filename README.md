@@ -20,12 +20,51 @@ npm run dev
 - YouTube 使用官方 oEmbed。B 站使用 Supabase Edge Function 从官方视频接口读取 BV 长链接对应的标题、UP 主和封面。旧记录可打开编辑器补全，已有自定义标题保留。接口不可用时允许手填。
 - 标签按交集筛选。同一作品可以加入多个播放列表，未筛选时可拖动或上下移动排序。作者按名称匹配，简介仅自己可见。
 
+## 管理公开库
+
+管理员在电脑侧栏或手机「更多」里打开[作品管理](https://video-tags.fugue.pro/#/manage)。按上传者、视频作者、关联频道、平台、公共标签和关键词组合筛选。选多个标签时只显示同时命中的作品。点击作品行里的作者、上传者、频道或标签也能筛选。
+
+要处理某个账号导入的一个频道，先选「上传者」，再选「关联频道」，核对匹配数量。频道有时会在作品首次发布之后才被关联。只按频道筛选可能选中其他人先发布的作品。
+
+- 每页 50 部，可选本页或跨页全选匹配结果。用「只看已选」逐条核对、取消勾选。缩小范围会清除筛选范围外的勾选。
+- 点「下架已选」后再次确认，10 部及以上还要输入数量。一次最多 10,000 部。仅提交预览中选中的作品 ID，新进库的作品不会自动加入。未知 ID 会中止整批操作。
+- 下架会在公开库隐藏作品并阻止再次公开发布。用户独立保存的私人影片不受影响。遇到网络中断请先刷新、核对剩余作品，再决定是否重新提交。
+
 ## 频道导入与站内追更
 
-- 桌面点「导入频道」，手机点「添加」后切换到「导入频道」。支持 YouTube 的 @用户名、频道 ID 或频道主页，以及 B 站 UID 或空间链接。提交任务需要登录。
+- 只有管理员可以新建、重试或恢复频道导入，包括「只关注更新」。桌面点「导入频道」，手机在「更多」或「添加」中选择「导入频道」。支持 YouTube 的 @用户名、频道 ID 或频道主页，以及 B 站 UID 或空间链接。普通用户仍可添加单个视频、浏览和关注已有频道。
 - 「导入全部视频」把平台可访问的公开视频逐页加入公共作品库。关掉页面也会继续。YouTube 每批最多 50 条，B 站每批 20 条。标题和作者自动读取，封面使用平台外链。重复作品保留已有属性与上传者，已下架作品不会恢复。
-- 「只关注更新」首次记录视频编号，后续新作品会公开入库，关注关系和已读记录按账号隔离。也可在「频道更新」搜索已有频道，或从导入任务点「关注更新」。同一频道约每小时共用一次检查。打开作品才清除该条 NEW，也可以全部标为已读。保留全部未读和最近 100 条已读。
+- 「只关注更新」首次记录视频编号，后续新作品会公开入库，关注关系和已读记录按账号隔离。管理员正在关注的频道，以及管理员已完成全量导入、已有更新基线且仍有人关注的频道，约每小时共用一次检查。其他关注记录仍保留。打开作品才清除该条 NEW，也可以全部标为已读。保留全部未读和最近 100 条已读。
 - 首页提示进行中的任务。「导入频道」可查最近 30 个任务的新增、跳过、错误和预计重试时间。停止保留已入库的作品，继续从已提交的页恢复。每账号同时最多 3 个任务，每小时最多新建 12 个。暂时性失败会在 1、2、4、8 分钟后依次重试。平台限制、列表变化和已删除的投稿可能导致无法获取全部作品。
+
+## 通过 Telegram 添加
+
+1. 私聊 [@video_tags_bot](https://t.me/video_tags_bot?start=bind)，点「开始」或发送 `/bind`。打开一次性链接，用已验证邮箱的拾影账号登录，核对 Telegram 名字和 ID 后确认。链接 10 分钟内有效，新链接会令旧链接失效。不要转发链接。
+2. 绑定后把视频链接发到私聊或[指定群](https://t.me/b27f85c63dcb41e5ab49dbe45ec7f2c5)。首次绑定前发送的链接需要重发。默认保存到公开库，上传者使用绑定账号的拾影昵称。机器人忽略其他群、非视频群消息、匿名身份和其他机器人。
+3. 私聊 `/settings` 查看当前账号和保存位置，`/private` 改为私人，`/public` 改回公开。也可在「账号 → Telegram 与 API」切换或解除绑定。设置只影响以后通过 Telegram 添加的作品，群里发的原消息仍对群成员可见。
+
+每条 Telegram 消息最多处理 3 个不同的链接。支持消息正文、图片或视频说明、文字超链接，以及带跟踪参数的 YouTube、Shorts、直播、youtu.be、B 站 BV、AV 和 b23.tv。B 站短链无法展开时可改发完整视频网址。
+
+## 单条上传 API
+
+登录并验证邮箱，在「账号 → Telegram 与 API」创建个人上传密钥。完整密钥只显示一次。重置或撤销后旧密钥失效，数据库只保留其摘要和识别前缀。请勿把密钥写入网址、前端代码或公开仓库。
+
+请求 `POST https://vypwaiyezclrhqissecv.supabase.co/functions/v1/upload-video`。将个人密钥放在 `Authorization: Bearer <API_KEY>` 请求头。一次提交一个视频，`visibility` 可填 `private` 或 `public`，省略时公开，独立于网页和 Telegram 默认设置。
+
+```bash
+curl https://vypwaiyezclrhqissecv.supabase.co/functions/v1/upload-video \
+  -H "Authorization: Bearer $VIDEO_TAGS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://youtu.be/jNQXAC9IVRw","visibility":"private"}'
+```
+
+新建返回 HTTP 201，重复添加返回 200 和 `created: false`。重复公开不会覆盖原上传者。接口只允许 `url` 和 `visibility` 两个字段。
+
+```json
+{"ok":true,"workId":"youtube-jNQXAC9IVRw","visibility":"private","created":true}
+```
+
+请求失败返回 `{"ok":false,"error":"错误代码"}`。401 表示缺少密钥或密钥失效，409 表示私人库已满或授权已变更，410 表示作品已下架，422 表示无法识别单个视频。网页公开提交、API 和 Telegram 共用每账号每分钟 20 次的额度，含重复提交。429 时请稍后重试。
 
 ## 启用账号
 
@@ -42,7 +81,7 @@ supabase functions deploy bilibili --remote=<project-ref> --use-api --no-verify-
 
 ## 启用后台导入
 
-应用到 0009 迁移后，部署频道处理函数。
+应用到 0011 迁移后，部署频道处理函数。升级到 0011 时，未获授权的旧任务会停止，保留已有作品、关注关系和导入进度。
 
 ```bash
 supabase functions deploy channel-import --remote=<project-ref> --use-api --no-verify-jwt --import-map supabase/functions/channel-import/deno.json
@@ -51,6 +90,19 @@ supabase functions deploy channel-import --remote=<project-ref> --use-api --no-v
 在 Supabase SQL Editor 中将 `supabase/channel-scheduler.sql` 的 `PROJECT_REF` 替换为项目编号再执行。任务队列每分钟调度一页，空闲时不会发起外部请求。每次请求由数据库签发一次性票据，90 秒后失效。普通用户没有领取任务和写入批次的权限。
 
 配置 Edge Function 的 `YOUTUBE_API_KEY` 后使用官方 Data API。缺少密钥时读取公开上传播放列表，此时精确发布时间可能缺失，更新识别会受置顶、重排和删除影响。B 站使用公开投稿播放列表，云端可能触发限流。每批独立提交，刷新不会重新发布。
+
+## 部署上传入口
+
+先应用迁移，在 Supabase Edge Functions 设置独立生成的 `TELEGRAM_WEBHOOK_SECRET`。使用 32 个随机字节的十六进制表示。以下两个入口分别验证个人 API Key 和 Telegram 的 Webhook 密钥，网关无需校验 Supabase 用户 JWT。
+
+```bash
+supabase functions deploy upload-video --remote=<project-ref> --use-api --no-verify-jwt --import-map supabase/functions/upload-video/deno.json
+supabase functions deploy telegram-webhook --remote=<project-ref> --use-api --no-verify-jwt --import-map supabase/functions/telegram-webhook/deno.json
+```
+
+通过 Telegram Bot API 的 `setWebhook` 设置 `url` 为 `https://<project-ref>.supabase.co/functions/v1/telegram-webhook`，`secret_token` 与上述密钥一致，`allowed_updates` 只包含 `message`。用 `getWebhookInfo` 检查地址和错误状态。使用 `setMyCommands` 仅向 `all_private_chats` 注册 `start`、`settings`、`private`、`public`、`bind`。
+
+保留 Telegram 群隐私模式，并让机器人在指定群拥有管理员身份，以接收普通成员发的视频。更换站点、机器人或群时，更新 `telegram-webhook/handler.ts` 的站点地址、私聊入口、命令名和群 ID，同时更新前端入口。机器人以 Webhook 响应直接回复。Bot Token 只在配置 Telegram 时使用，无需写入项目或 Edge 环境。
 
 ## 环境变量
 
