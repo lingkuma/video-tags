@@ -3,6 +3,8 @@ begin;
 insert into auth.users(id) values
   ('d0070000-0000-0000-0000-000000000001'),
   ('d0070000-0000-0000-0000-000000000002');
+-- A current admin authorizes the shared poll. Other followers retain private receipts.
+update public.profiles set is_admin = true where id = 'd0070000-0000-0000-0000-000000000002';
 insert into public.channels(id,platform,external_id,title) values
   ('c0070000-0000-0000-0000-000000000001','bilibili','12345','作者'),
   ('c0070000-0000-0000-0000-000000000002','bilibili','54321','未关注');

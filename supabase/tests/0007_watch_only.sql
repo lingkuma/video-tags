@@ -1,5 +1,6 @@
 begin;
 insert into auth.users(id) values ('d0070000-0000-0000-0000-000000000003');
+update public.profiles set is_admin = true where id = 'd0070000-0000-0000-0000-000000000003';
 set local role authenticated;
 set local request.jwt.claim.sub = 'd0070000-0000-0000-0000-000000000003';
 select public.start_channel_import('youtube','@Example',true);

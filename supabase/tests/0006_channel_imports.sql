@@ -3,7 +3,9 @@ begin;
 insert into auth.users(id) values
   ('d0060000-0000-0000-0000-000000000001'),
   ('d0060000-0000-0000-0000-000000000002');
-update public.profiles set is_admin = true where id = 'd0060000-0000-0000-0000-000000000002';
+-- Starting, retrying and completing channel imports require an admin in 0011.
+update public.profiles set is_admin = true where id in
+  ('d0060000-0000-0000-0000-000000000001', 'd0060000-0000-0000-0000-000000000002');
 
 set local role anon;
 do $$
