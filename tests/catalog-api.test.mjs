@@ -58,7 +58,8 @@ test("loads ordered pages of work, deduplicates page overlap and maps only retur
           work_id: "youtube-" + String(index).padStart(11, "0"),
         })),
       ]);
-    assert.equal(p_offset, p_limit);
+    assert.equal(p_offset, 100);
+    assert.equal(p_limit, 500);
     return Response.json([
       { ...row, title: "Duplicate" },
       { work_id: "demo-2", title: "", creator: "", tags: [], mine: false },
@@ -89,6 +90,28 @@ test("loads ordered pages of work, deduplicates page overlap and maps only retur
     "https://www.bilibili.com/video/BV17x411w7KC",
   );
   assert.equal(results.at(-1).uploader, null);
+});
+
+test("loads all 1,361 works for management in four calls with a small initial preview", async () => {
+  const pages = [];
+  const client = mockRpc((_, { p_offset, p_limit }) => {
+    pages.push([p_offset, p_limit]);
+    return Response.json(
+      Array.from({ length: Math.min(p_limit, 1361 - p_offset) }, (_, i) => ({
+        ...row,
+        work_id: "youtube-" + String(p_offset + i).padStart(11, "0"),
+      })),
+    );
+  });
+  const items = await loadCatalog(client);
+  assert.equal(items.length, 1361);
+  assert.deepEqual(pages, [
+    [0, 100],
+    [100, 500],
+    [600, 500],
+    [1100, 500],
+  ]);
+  assert.equal(items.at(-1).video.id, "youtube-00000001360");
 });
 
 test("keeps public tag counts and viewer attribution out of stored videos", async () => {

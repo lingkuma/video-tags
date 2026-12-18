@@ -21,7 +21,10 @@ export type CatalogItem = {
   tagDetails?: z.infer<typeof tagDetailSchema>[];
 };
 
-const PAGE_SIZE = 100;
+// Keep the first preview small, then use the RPC's full page size so a
+// thousand-work catalog doesn't need a dozen round trips to enable filters.
+const PREVIEW_SIZE = 100;
+const PAGE_SIZE = 500;
 const workIdSchema = z
   .string()
   .regex(
@@ -89,10 +92,11 @@ export async function loadCatalog(
   signal?: AbortSignal,
 ): Promise<CatalogItem[]> {
   const items = new Map<string, CatalogItem>();
-  for (let offset = 0; ; offset += PAGE_SIZE) {
+  for (let offset = 0; ;) {
+    const limit = offset === 0 ? PREVIEW_SIZE : PAGE_SIZE;
     const query = client.rpc("read_catalog", {
       p_offset: offset,
-      p_limit: PAGE_SIZE,
+      p_limit: limit,
     });
     const { data, error } = await (signal ? query.abortSignal(signal) : query);
     if (error) throw error;
@@ -101,10 +105,11 @@ export async function loadCatalog(
     for (const row of rows) {
       if (!items.has(row.work_id)) items.set(row.work_id, toCatalogItem(row));
     }
-    if (rows.length < PAGE_SIZE) return [...items.values()];
+    if (rows.length < limit) return [...items.values()];
     if (offset === 0) onFirstPage?.([...items.values()]);
     if (before === items.size)
       throw new Error("Catalogue pagination made no progress");
+    offset += limit;
   }
 }
 
