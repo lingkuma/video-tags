@@ -566,6 +566,16 @@ header > .brand {
   width: 14px;
   height: 14px;
 }
+.card-tags button.public-tag-button {
+  padding-inline: 8px;
+  color: #914524;
+  border-color: #d5ae99;
+  background: #fcf3ed;
+}
+.card-tags small {
+  margin-left: 3px;
+  white-space: nowrap;
+}
 .empty {
   display: flex;
   min-height: 280px;

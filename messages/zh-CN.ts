@@ -62,7 +62,7 @@ export const messages = {
   help: "使用说明",
   cloudHelp: "账号作品库",
   cloudText:
-    "作品、标签、作者简介、播放列表和收藏仅自己可见。在其他设备登录同一账号或刷新页面，即可查看云端最新内容。退出后会回到本机作品库。",
+    "公共作品和公共标签所有人可见。旧版私人作品、作者简介、播放列表和收藏仅自己可见。退出后会回到本机作品库。",
   badCallback: "登录或重置链接已失效，请重新登录或再次申请邮件。",
   sync: {
     loading: "正在读取账号作品库…",
@@ -107,6 +107,18 @@ export const messages = {
   addedHint: "登录后发布作品，就能在这里查看自己的上传。",
   edit: "编辑作品",
   tags: "属性标签",
+  workTags: "公共标签",
+  manageTags: (title: string) => "公共标签：" + title,
+  addTag: "加标签",
+  noTags: "这里还没有标签。点作品上的「加标签」即可添加。",
+  tagCount: (count: number) => count + " 人",
+  publicTagHint:
+    "添加后所有人可见。点已有标签可一起标记，点已选标签可撤回自己的标记。",
+  tagSignIn: "登录后添加公共标签",
+  tagFailed: "暂未确认打标结果，请刷新后查看。",
+  tagged: "已添加公共标签",
+  untagged: "已撤回你的标记",
+  marked: "你已标记过这个标签。",
   newTag: "输入一个属性",
   insert: "加入",
   removeTag: (tag: string) => `移除标签 ${tag}`,

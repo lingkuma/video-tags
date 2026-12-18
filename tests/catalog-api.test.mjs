@@ -7,6 +7,7 @@ import {
   loadCatalog,
   publishWork,
   removeWork,
+  setWorkTag,
 } from "../lib/supabase/catalog.ts";
 
 function mockRpc(handler) {
@@ -82,6 +83,62 @@ test("loads ordered pages of work, deduplicates page overlap and maps only retur
     "https://www.bilibili.com/video/BV17x411w7KC",
   );
   assert.equal(results.at(-1).uploader, null);
+});
+
+test("keeps public tag counts and viewer attribution out of stored videos", async () => {
+  const detail = { name: "雨声", count: 3, mine: true };
+  const tagged = { ...row, tag_details: [{ ...detail, user_id: "ignored" }] };
+  const [item] = await loadCatalog(mockRpc(() => Response.json([tagged])));
+  assert.deepEqual(item.tagDetails, [detail]);
+  assert.deepEqual(item.video, work);
+
+  for (const invalid of [
+    { count: 0 },
+    { count: 2.5 },
+    { mine: "true" },
+    { name: " " },
+  ]) {
+    const badRow = { ...row, tag_details: [{ ...detail, ...invalid }] };
+    await assert.rejects(loadCatalog(mockRpc(() => Response.json([badRow]))), {
+      name: "ZodError",
+    });
+  }
+});
+
+test("adds and withdraws public tags by normalized name without a user ID", async () => {
+  const calls = [];
+  const client = mockRpc((name, body) => {
+    assert.equal(name, "set_work_tag");
+    calls.push(body);
+    return new Response(null, { status: 204 });
+  });
+  await setWorkTag(client, work.id, "  ＡＳＭＲ  ", true);
+  await setWorkTag(client, work.id, "ASMR", false);
+  assert.deepEqual(calls, [
+    { p_work_id: work.id, p_tag: "ASMR", p_enabled: true },
+    { p_work_id: work.id, p_tag: "ASMR", p_enabled: false },
+  ]);
+});
+
+test("rejects invalid public tagging requests before sending them", async () => {
+  let calls = 0;
+  const client = mockRpc(() => {
+    calls++;
+    return new Response(null, { status: 204 });
+  });
+  for (const [id, tag, enabled] of [
+    ["demo-2", "雨声", true],
+    ["youtube-bad", "雨声", false],
+    [work.id, "  ", true],
+    [work.id, "a\nb", true],
+    [work.id, "a".repeat(25), false],
+    [work.id, "雨声", "false"],
+  ]) {
+    await assert.rejects(setWorkTag(client, id, tag, enabled), {
+      name: "ZodError",
+    });
+  }
+  assert.equal(calls, 0);
 });
 
 test("keeps validated Bilibili covers on read and publish", async () => {
@@ -183,6 +240,7 @@ test("preserves Supabase error codes for UI recovery", async () => {
     [(client) => publishWork(client, work), "PT410", 410],
     [(client) => publishWork(client, work), "PT429", 429],
     [(client) => removeWork(client, work.id), "42501", 403],
+    [(client) => setWorkTag(client, work.id, "雨声", true), "PT410", 410],
   ]) {
     const client = mockRpc(() =>
       Response.json({ message: "Rejected", code }, { status }),

@@ -1,6 +1,18 @@
 import type { DemoVideo, Library } from "./demo-library.ts";
 import type { CatalogItem } from "./supabase/catalog.ts";
 
+export function tagIndex(videos: DemoVideo[]) {
+  const counts = new Map<string, number>();
+  for (const video of videos) {
+    for (const tag of new Set(video.tags))
+      counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  const allTags = [...counts.keys()].sort(
+    (a, b) => counts.get(b)! - counts.get(a)!,
+  );
+  return { counts, allTags };
+}
+
 // Only the catalogue decides which public records exist. Old user-created
 // links stay private, even when a matching public post appears later.
 export function libraryView(personal: Library, items: CatalogItem[]) {

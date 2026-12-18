@@ -7,10 +7,18 @@ import {
   type DemoVideo,
 } from "../demo-library.ts";
 
+const publicTagSchema = tagSchema.regex(/^\P{Cc}+$/u);
+const tagDetailSchema = z.object({
+  name: publicTagSchema,
+  count: z.number().int().positive(),
+  mine: z.boolean(),
+});
+
 export type CatalogItem = {
   video: DemoVideo;
   mine: boolean;
   uploader: string | null;
+  tagDetails?: z.infer<typeof tagDetailSchema>[];
 };
 
 const PAGE_SIZE = 100;
@@ -19,6 +27,7 @@ const workIdSchema = z
   .regex(
     /^(?:demo-[1-6]|youtube-[A-Za-z0-9_-]{11}|bilibili-BV[A-Za-z0-9]{10})$/,
   );
+const taggableIdSchema = workIdSchema.refine((id) => !id.startsWith("demo-"));
 const nicknameSchema = z.string().trim().nullable();
 const publishableSchema = storedVideoSchema.refine((video) =>
   Boolean(video.watchUrl && video.externalId),
@@ -31,6 +40,7 @@ const rowsSchema = z
       title: z.string().max(120),
       creator: z.string().max(120),
       tags: z.array(tagSchema).max(20),
+      tag_details: z.array(tagDetailSchema).max(20).optional(),
       mine: z.boolean(),
       uploader: nicknameSchema.optional(),
       image: z.string().max(200).optional(),
@@ -65,7 +75,12 @@ function toCatalogItem(row: z.infer<typeof rowsSchema>[number]): CatalogItem {
     duration: "",
     image: row.image ?? "",
   });
-  return { video, mine: row.mine, uploader: row.uploader || null };
+  return {
+    video,
+    mine: row.mine,
+    uploader: row.uploader || null,
+    ...(row.tag_details && { tagDetails: row.tag_details }),
+  };
 }
 
 export async function loadCatalog(
@@ -104,6 +119,20 @@ export async function publishWork(
   });
   if (error) throw error;
   return z.boolean().parse(data);
+}
+
+export async function setWorkTag(
+  client: SupabaseClient,
+  workId: string,
+  tag: string,
+  enabled: boolean,
+): Promise<void> {
+  const { error } = await client.rpc("set_work_tag", {
+    p_work_id: taggableIdSchema.parse(workId),
+    p_tag: publicTagSchema.parse(tag),
+    p_enabled: z.boolean().parse(enabled),
+  });
+  if (error) throw error;
 }
 
 export async function removeWork(

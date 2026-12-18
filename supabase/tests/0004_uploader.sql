@@ -77,7 +77,8 @@ begin
   select * into strict entry from public.read_catalog(0, 500) where work_id = 'bilibili-BV17x411w7KC';
   if entry.mine is not false or entry.uploader is null
     or to_jsonb(entry)::text ~ 'd0040000-|@'
-    or to_jsonb(entry) - array['work_id','title','creator','tags','mine','uploader','image'] <> '{}'::jsonb then
+    or coalesce(to_jsonb(entry)->'tag_details', '[]'::jsonb) <> '[]'::jsonb
+    or to_jsonb(entry) - array['work_id','title','creator','tags','mine','uploader','image','tag_details'] <> '{}'::jsonb then
     raise exception 'Anonymous view missing attribution or revealing identity';
   end if;
   if exists (

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   libraryView,
+  tagIndex,
   privateSnapshot,
   byUploader,
 } from "../lib/library-view.ts";
@@ -56,6 +57,8 @@ test("private titles and tags survive a public collision without appearing in th
   const { view, publicVideos, legacy } = libraryView(old, [record, ...samples]);
   assert.equal(publicVideos[0].title, "Public");
   assert.equal(legacy[0].title, "Secret");
+  assert.deepEqual(tagIndex(publicVideos).allTags.includes("private"), false);
+  assert.deepEqual(tagIndex(legacy).allTags, ["private"]);
   assert.deepEqual(privateSnapshot(old, view).videos, old.videos);
   assert.equal(libraryView(old, samples).publicVideos.length, 6);
 });

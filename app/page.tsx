@@ -39,6 +39,7 @@ import { messages as m } from "@/messages/zh-CN";
 import { Account } from "./account";
 import { useAccountLibrary } from "./use-account-library";
 import { Editor } from "./editor";
+import { WorkTags } from "./work-tags";
 import { PlaylistPanel } from "./playlists";
 
 import { useCatalogRoute, catalogLink } from "./catalog-route";
@@ -46,9 +47,14 @@ import { AuthorIntro, WorkPlayer, coverFor } from "./details";
 
 import { useCatalog } from "./use-catalog";
 import { UploaderFilter } from "./uploader-filter";
-import { libraryView, privateSnapshot, byUploader } from "@/lib/library-view";
+import {
+  libraryView,
+  privateSnapshot,
+  byUploader,
+  tagIndex,
+} from "@/lib/library-view";
 import { getSupabase } from "@/lib/supabase/browser";
-import { publishWork, removeWork } from "@/lib/supabase/catalog";
+import { publishWork, removeWork, setWorkTag } from "@/lib/supabase/catalog";
 const tabs = [
   ["library", LayoutGrid],
   ["saved", Bookmark],
@@ -57,7 +63,14 @@ const tabs = [
 ] as const;
 type Tab = (typeof tabs)[number][0];
 type Panel =
-  "help" | "index" | "edit" | "add" | "playlists" | "authors" | "share";
+  | "help"
+  | "index"
+  | "edit"
+  | "add"
+  | "playlists"
+  | "authors"
+  | "share"
+  | "workTags";
 
 function Brand() {
   return (
@@ -67,6 +80,29 @@ function Brand() {
       </span>
       {m.brand}
     </div>
+  );
+}
+
+function PublicTagButton({
+  video,
+  detail = false,
+  onOpen,
+}: {
+  video: DemoVideo;
+  detail?: boolean;
+  onOpen: () => void;
+}) {
+  if (!video.watchUrl) return null;
+  const more = video.tags.length - 3;
+  return (
+    <button
+      className="tag-add public-tag-button"
+      aria-label={m.manageTags(video.title)}
+      onClick={onOpen}
+    >
+      <Plus />
+      {detail || !video.tags.length ? m.addTag : more > 0 ? more : null}
+    </button>
   );
 }
 
@@ -161,13 +197,6 @@ function LibraryView({
   }, []);
 
   const { videos, savedIds } = data;
-  const counts = new Map<string, number>();
-  for (const video of videos) {
-    for (const tag of video.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-  }
-  const allTags = [...counts.keys()].sort(
-    (a, b) => counts.get(b)! - counts.get(a)!,
-  );
   const lists = {
     library: publicVideos,
     saved: videos.filter((video) => savedIds.includes(video.id)),
@@ -179,6 +208,8 @@ function LibraryView({
     : author
       ? videos.filter((v) => authorKey(v.creator) === authorKey(author))
       : lists[tab];
+  const privateDetail = !!work && !record;
+  const { counts, allTags } = tagIndex(privateDetail ? legacy : entries);
   const results = filterDemoVideos(
     byUploader(entries, records, uploaders),
     query,
@@ -228,15 +259,16 @@ function LibraryView({
     );
   }
 
+  function signIn() {
+    dialog.current?.close();
+    document
+      .querySelector<HTMLButtonElement>("header button[aria-haspopup=dialog]")
+      ?.click();
+  }
+
   function show(kind: Panel, video?: DemoVideo) {
     if ((kind === "add" || kind === "edit") && !editable) return;
-    if ((kind === "add" || kind === "share") && !user) {
-      dialog.current?.close();
-      document
-        .querySelector<HTMLButtonElement>("header button[aria-haspopup=dialog]")
-        ?.click();
-      return;
-    }
+    if ((kind === "add" || kind === "share") && !user) return signIn();
     setNotice("");
     setPublishError("");
     setPanel(kind);
@@ -291,6 +323,32 @@ function LibraryView({
     }
   }
 
+  async function changeTag(name: string, enabled: boolean) {
+    if (!user || !editing || submitting) return false;
+    const client = getSupabase();
+    if (!client) return false;
+    setSubmitting(true);
+    setPublishError("");
+    try {
+      await setWorkTag(client, editing.id, name, enabled);
+      const latest = await catalog.refresh();
+      if (!latest) setPublishError(m.offlineSuccess);
+      return !!latest;
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      setPublishError(
+        code === "22023"
+          ? m.tagError
+          : code === "PT410"
+            ? m.removed
+            : m.tagFailed,
+      );
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function unpublish() {
     if (
       !catalog.admin ||
@@ -326,7 +384,7 @@ function LibraryView({
 
   function selectFromIndex(tag: string) {
     if (work || missing) {
-      navigate("library");
+      navigate(privateDetail ? "legacy" : "library");
       setFilters([tag]);
       return;
     }
@@ -568,11 +626,24 @@ function LibraryView({
                 )}
               </div>
               <div className="card-tags">
-                {work.tags.map((tag) => (
-                  <button key={tag} onClick={() => selectFromIndex(tag)}>
-                    {tag}
-                  </button>
-                ))}
+                {work.tags.map((tag) => {
+                  const detail = record?.tagDetails?.find(
+                    (item) => item.name === tag,
+                  );
+                  return (
+                    <button key={tag} onClick={() => selectFromIndex(tag)}>
+                      {tag}
+                      {detail && <small>{m.tagCount(detail.count)}</small>}
+                    </button>
+                  );
+                })}
+                {record && (
+                  <PublicTagButton
+                    video={work}
+                    detail
+                    onOpen={() => show("workTags", work)}
+                  />
+                )}
               </div>
               <div className="work-actions">
                 {!record && (
@@ -842,7 +913,12 @@ function LibraryView({
                           {tag}
                         </button>
                       ))}
-                      {(tab === "legacy" || !records.has(video.id)) && (
+                      {tab !== "legacy" && records.has(video.id) ? (
+                        <PublicTagButton
+                          video={video}
+                          onOpen={() => show("workTags", video)}
+                        />
+                      ) : (
                         <button
                           disabled={!editable}
                           className="tag-add"
@@ -1014,7 +1090,7 @@ function LibraryView({
           </div>
         ) : panel === "index" ? (
           <>
-            <p>{m.and}</p>
+            <p>{allTags.length ? m.and : m.noTags}</p>
             <div className="tag-index">
               {allTags.map((tag) => (
                 <button
@@ -1028,11 +1104,21 @@ function LibraryView({
               ))}
             </div>
           </>
+        ) : panel === "workTags" && editing ? (
+          <WorkTags
+            item={records.get(editing.id)}
+            suggestions={tagIndex(publicVideos).allTags}
+            signedIn={!!user}
+            signIn={signIn}
+            busy={submitting}
+            error={publishError}
+            onChange={changeTag}
+          />
         ) : (
           <Editor
             key={editing?.id ?? "new"}
             video={editing}
-            tags={allTags}
+            tags={tagIndex(panel === "edit" ? legacy : publicVideos).allTags}
             duplicate={false}
             publicMode={panel === "add" || panel === "share"}
             busy={submitting}
