@@ -21,6 +21,8 @@ const entities = z
     z.object({
       type: z.string(),
       url: z.string().max(8192).optional(),
+      offset: z.int().nonnegative().optional(),
+      length: z.int().positive().optional(),
     }),
   )
   .max(150)
@@ -156,12 +158,26 @@ async function settings(message: Message, command: string, rpc: Rpc) {
 }
 
 function videoLinks(message: Message) {
-  const embedded = (message.entities ?? message.caption_entities ?? [])
-    .filter((entity) => entity.type === "text_link" && entity.url)
-    .map((entity) => entity.url);
-  return extractVideoLinks(
-    [message.text ?? message.caption ?? "", ...embedded].join("\n"),
-  );
+  const text = message.text ?? message.caption ?? "";
+  const parts: string[] = [];
+  let cursor = 0;
+  // Telegram offsets count UTF-16 code units, just like JS slice. Respect the
+  // exact span even against adjacent punctuation, emoji or Chinese text.
+  for (const entity of message.entities ?? message.caption_entities ?? []) {
+    const { type, offset, length, url } = entity;
+    if (type !== "url" && type !== "text_link") continue;
+    if (offset === undefined || length === undefined) {
+      if (type === "text_link" && url) parts.push(url);
+      continue;
+    }
+    if (offset < cursor || offset + length > text.length) continue;
+    parts.push(text.slice(cursor, offset));
+    cursor = offset + length;
+    // A text_link's label can itself look like a URL. Only use its destination.
+    parts.push(type === "text_link" ? (url ?? "") : text.slice(offset, cursor));
+  }
+  parts.push(text.slice(cursor));
+  return extractVideoLinks(parts.join("\n"));
 }
 
 function failed(message: Message, cause: unknown) {

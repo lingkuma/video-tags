@@ -187,6 +187,44 @@ test("A group upload uses the actual sender and conceals private account and dup
   assert.ok(!JSON.stringify(sent).includes("private"));
 });
 
+test("Telegram URL entities honor UTF-16 boundaries and use the actual link instead of its display label", async () => {
+  const prefix = "🎵好听";
+  const first = "https://youtu.be/04Xw3d8_-a0";
+  const label = "https://youtu.be/0123456789a";
+  const middle = "再看";
+  const destination = "https://www.bilibili.com/video/BV17x411w7KC";
+  const inputs = [];
+  const response = await handleTelegram(
+    post({
+      text: prefix + first + middle + label,
+      entities: [
+        { type: "url", offset: prefix.length, length: first.length },
+        {
+          type: "text_link",
+          url: destination,
+          offset: (prefix + first + middle).length,
+          length: label.length,
+        },
+      ],
+    }),
+    async (name, args) => {
+      if (name === "claim_telegram_update") return true;
+      if (name === "begin_external_upload")
+        return { visibility: "private", ticket: "t" };
+      inputs.push(args.p_video.externalId);
+      return {
+        workId: args.p_video.externalId,
+        visibility: "private",
+        created: true,
+      };
+    },
+    secret,
+    async () => new Response(null, { status: 404 }),
+  );
+  assert.deepEqual(inputs.sort(), ["04Xw3d8_-a0", "BV17x411w7KC"]);
+  assert.match((await response.json()).text, /2 个视频/);
+});
+
 test("Updates are deduplicated before fetching, retries before claim return 503 and failed writes never say success", async (t) => {
   const provider = t.mock.fn();
   const duplicate = t.mock.fn(async () => false);
