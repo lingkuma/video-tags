@@ -1,10 +1,16 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
-import { LogOut, ShieldCheck, UserRound, X } from "lucide-react";
+import { LogOut, Send, ShieldCheck, UserRound, X } from "lucide-react";
 import { getSupabase } from "@/lib/supabase/browser";
 import { authMessages as m } from "@/messages/auth-zh-CN";
 import { uploaderMessages } from "@/messages/uploader";
+import { uploadMessages as uploads } from "@/messages/external-uploads";
 import { submitAccount, type Action } from "./account-form";
+import { ExternalUploads, InvalidBinding } from "./external-uploads";
+import {
+  rememberTelegramRedirect,
+  type useTelegramBinding,
+} from "./telegram-route";
 import s from "./account.module.css";
 
 const googleEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
@@ -17,6 +23,7 @@ const submitLabels = {
 
 type Entry = "login" | "signup" | "forgot";
 type Props = {
+  binding: ReturnType<typeof useTelegramBinding>;
   user: User | null;
   ready: boolean;
   configured: boolean;
@@ -28,6 +35,7 @@ type Props = {
 };
 
 export function Account({
+  binding,
   user,
   ready,
   configured,
@@ -43,14 +51,22 @@ export function Account({
   const [entry, setEntry] = useState<Entry>("login");
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
+  const [showUploads, setShowUploads] = useState<"settings" | "linked">();
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const mode = recovery && user ? "reset" : user ? "logout" : entry;
+  const bindingOpen = binding.token !== null && !recovery;
+  const uploadOpen = mode === "logout" && (showUploads || bindingOpen);
 
   useEffect(() => {
-    if (ready && recovery && user && dialog.current && !dialog.current.open) {
+    if (
+      ready &&
+      ((recovery && user) || bindingOpen) &&
+      dialog.current &&
+      !dialog.current.open
+    ) {
       dialog.current.showModal();
     }
-  }, [ready, recovery, user]);
+  }, [ready, recovery, user, bindingOpen]);
 
   function go(next: Entry) {
     setEntry(next);
@@ -74,6 +90,8 @@ export function Account({
     activeRequest.current = true;
     setPending(true);
     try {
+      if (action === "google" && bindingOpen)
+        rememberTelegramRedirect(binding.token, window);
       const result = await submitAccount(
         client.auth,
         action,
@@ -81,6 +99,7 @@ export function Account({
         `${window.location.origin}/`,
       );
       if (result.error) {
+        if (action === "google") rememberTelegramRedirect(null, window);
         setNotice({ text: m[result.error], error: true });
         return;
       }
@@ -89,7 +108,7 @@ export function Account({
       if (result.notice) {
         dialog.current?.querySelector("form")?.reset();
         setNotice({ text: m[result.notice] });
-      } else if (action !== "google") {
+      } else if (action !== "google" && !bindingOpen) {
         dialog.current?.close();
       }
     } finally {
@@ -127,19 +146,29 @@ export function Account({
       <dialog
         id={id}
         ref={dialog}
-        className={s.dialog}
+        className={uploadOpen ? s.uploadDialog : s.dialog}
         aria-labelledby={`${id}-title`}
         onCancel={(event) => {
-          if (activeRequest.current) event.preventDefault();
+          if (activeRequest.current || pending) event.preventDefault();
         }}
         onClose={(event) => {
           event.currentTarget.querySelector("form")?.reset();
           go("login");
           setEmail("");
+          setShowUploads(undefined);
+          if (bindingOpen) binding.dismiss();
         }}
       >
         <div className="dialog-head">
-          <h2 id={`${id}-title`}>{configured ? m.title[mode] : m.account}</h2>
+          <h2 id={`${id}-title`}>
+            {!configured
+              ? m.account
+              : bindingOpen
+                ? uploads.bind
+                : uploadOpen
+                  ? uploads.title
+                  : m.title[mode]}
+          </h2>
           <button
             type="button"
             aria-label={m.close}
@@ -152,6 +181,24 @@ export function Account({
 
         {!configured ? (
           <p>{m.unconfigured}</p>
+        ) : bindingOpen && !binding.token ? (
+          <InvalidBinding />
+        ) : uploadOpen && user ? (
+          <ExternalUploads
+            key={binding.token ?? "settings"}
+            user={user}
+            token={binding.token}
+            busy={busy}
+            pending={pending}
+            setPending={setPending}
+            justBound={showUploads === "linked"}
+            onSwitch={() => void submit("logout")}
+            onBound={() => {
+              setShowUploads("linked");
+              setNotice(undefined);
+              binding.dismiss();
+            }}
+          />
         ) : mode === "logout" ? (
           <>
             {(nickname || admin) && (
@@ -173,6 +220,18 @@ export function Account({
             {user?.email && <p className={s.email}>{user.email}</p>}
             <button
               type="button"
+              className={`primary ${s.full}`}
+              disabled={pending}
+              onClick={() => {
+                setNotice(undefined);
+                setShowUploads("settings");
+              }}
+            >
+              <Send size={16} aria-hidden="true" />
+              {uploads.title}
+            </button>
+            <button
+              type="button"
               className={`secondary ${s.full}`}
               disabled={pending || busy}
               onClick={() => void submit("logout")}
@@ -188,6 +247,7 @@ export function Account({
           </>
         ) : (
           <>
+            {bindingOpen && <p>{uploads.login}</p>}
             <form
               key={mode}
               method="post"

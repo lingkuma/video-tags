@@ -40,6 +40,7 @@ import {
 import { messages as m } from "@/messages/zh-CN";
 
 import { Account } from "./account";
+import { useTelegramBinding } from "./telegram-route";
 import { useAccountLibrary } from "./use-account-library";
 import { Editor } from "./editor";
 import { DensitySwitch } from "./density";
@@ -126,14 +127,23 @@ function PublicTagButton({
 }
 
 export default function Home() {
+  const binding = useTelegramBinding();
   const store = useAccountLibrary();
-  return <LibraryView key={store.user?.id ?? "guest"} store={store} />;
+  return (
+    <LibraryView
+      key={store.user?.id ?? "guest"}
+      store={store}
+      binding={binding}
+    />
+  );
 }
 
 function LibraryView({
   store,
+  binding,
 }: {
   store: ReturnType<typeof useAccountLibrary>;
+  binding: ReturnType<typeof useTelegramBinding>;
 }) {
   const { storageStatus, cloudStatus, user } = store;
   const catalog = useCatalog(store.ready, store.configured, user?.id);
@@ -616,6 +626,7 @@ function LibraryView({
             <kbd>Ctrl K</kbd>
           </label>
           <Account
+            binding={binding}
             nickname={catalog.nickname}
             admin={catalog.admin}
             user={user}

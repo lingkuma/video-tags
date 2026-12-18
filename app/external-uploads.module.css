@@ -1,0 +1,173 @@
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.panel p {
+  margin: 0;
+  color: #626359;
+  line-height: 1.6;
+}
+
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+
+.section + .section {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+
+.section h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.section h3 svg {
+  color: #975b40;
+}
+
+.row,
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.identity {
+  justify-content: flex-start;
+  column-gap: 10px;
+}
+
+.identity span {
+  color: #69695f;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px 16px;
+  border-radius: 10px;
+  background: var(--paper);
+  padding: 14px;
+}
+
+.pair dt {
+  color: #67675e;
+  font-size: 13px;
+}
+
+.pair dd {
+  font-weight: 600;
+}
+
+.options {
+  display: flex;
+  border-radius: 10px;
+  background: #efeee7;
+  padding: 3px;
+}
+
+.options button,
+.danger {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 7px;
+  padding-inline: 11px;
+  color: #5f6059;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.options button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 4px #3836301a;
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.panel .error,
+.danger {
+  color: #90422c;
+}
+
+.danger:hover {
+  background: var(--soft-accent);
+}
+
+.panel summary {
+  cursor: pointer;
+  padding-block: 11px;
+  color: #814e38;
+  font-size: 13px;
+}
+
+.panel pre,
+.secret {
+  display: block;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: var(--paper);
+  padding: 12px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  user-select: all;
+}
+
+.panel details p {
+  margin-bottom: 10px;
+}
+
+.panel .notice,
+.highlight,
+.confirm {
+  border-radius: 10px;
+  background: #eeeee5;
+  padding: 12px;
+  color: #454f41;
+}
+
+.secret {
+  margin-top: 9px;
+  background: var(--surface);
+  font-size: 14px;
+}
+
+.confirm {
+  position: sticky;
+  bottom: 0;
+  background: var(--soft-accent);
+  box-shadow: 0 0 0 5px var(--surface);
+}
+
+.confirm p {
+  margin-bottom: 8px;
+  color: #783d27;
+}
+
+@media (max-width: 400px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .pair dt:not(:first-child) {
+    margin-top: 8px;
+  }
+}

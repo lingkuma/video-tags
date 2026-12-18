@@ -19,12 +19,17 @@ export class LibraryConflictError extends Error {
 export async function loadLibrary(
   client: SupabaseClient,
   userId: string,
+  newerThan?: number,
 ): Promise<{ library: Library; revision: number } | null> {
-  const { data, error } = await client
+  const query = client
     .from("account_libraries")
     .select("snapshot, revision")
-    .eq("user_id", userId)
-    .maybeSingle();
+    .eq("user_id", userId);
+  if (newerThan !== undefined)
+    query
+      .gt("revision", expectedRevisionSchema.parse(newerThan))
+      .abortSignal(AbortSignal.timeout(15_000));
+  const { data, error } = await query.maybeSingle();
   if (error) throw error;
   if (data === null) return null;
 

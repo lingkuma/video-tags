@@ -24,6 +24,10 @@
   width: min(410px, calc(100% - 28px));
 }
 
+.uploadDialog {
+  width: min(484px, calc(100% - 28px));
+}
+
 .full {
   width: 100%;
 }
@@ -57,7 +61,8 @@
   margin: 10px 0 0;
 }
 
-.dialog .notice {
+.dialog .notice,
+.uploadDialog .notice {
   margin: 10px 0 0;
   border-radius: 8px;
   background: #eeeee5;
@@ -65,7 +70,8 @@
   color: #4d5948;
 }
 
-.dialog .error {
+.dialog .error,
+.uploadDialog .error {
   background: #f9eae3;
   color: #8c3d2a;
 }

@@ -128,6 +128,44 @@ export function useAccountLibrary() {
     };
   }, [owner, reload]);
 
+  // A Telegram/API upload can advance the cloud revision while this tab is
+  // away. Refresh only untouched state. An editor or pending write keeps its
+  // original revision so the existing conflict checks still protect it.
+  useEffect(() => {
+    if (!owner || cloud?.owner !== owner || cloud.status !== "ready") return;
+    const client = getSupabase();
+    if (!client) return;
+    let active = true;
+    let reading = false;
+    const canRefresh = () =>
+      active &&
+      !document.hidden &&
+      !writing.current &&
+      !document.querySelector('dialog[open][aria-labelledby="panel-title"]');
+    const refresh = async () => {
+      if (reading || !canRefresh()) return;
+      reading = true;
+      try {
+        const saved = await loadLibrary(client, owner, cloud.revision);
+        if (saved && saved.revision > cloud.revision && canRefresh())
+          setCloud((current) =>
+            current === cloud ? { ...cloud, ...saved } : current,
+          );
+      } catch {
+        // Keep the last good snapshot and try again on the next return.
+      } finally {
+        reading = false;
+      }
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [owner, cloud]);
+
   const current = cloud?.owner === owner ? cloud : null;
   const cloudStatus: Cloud["status"] | "loadError" | "loading" | null = owner
     ? (current?.status ?? (failedOwner === owner ? "loadError" : "loading"))

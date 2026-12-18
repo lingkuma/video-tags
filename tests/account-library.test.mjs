@@ -34,6 +34,21 @@ test("loads a validated cloud snapshot scoped to the intended account", async ()
   });
 });
 
+test("returning to the site checks only a newer revision of the same account", async () => {
+  const revisions = [];
+  const client = withFetch(async (input) => {
+    const url = new URL(input);
+    assert.equal(url.searchParams.get("user_id"), `eq.${account}`);
+    revisions.push(url.searchParams.get("revision"));
+    return Response.json([]);
+  });
+  for (const revision of [0, 9]) {
+    assert.equal(await loadLibrary(client, account, revision), null);
+  }
+  await assert.rejects(loadLibrary(client, account, -1), { name: "ZodError" });
+  assert.deepEqual(revisions, ["gt.0", "gt.9"]);
+});
+
 test("distinguishes a missing cloud snapshot from invalid data or a request failure", async () => {
   assert.equal(
     await loadLibrary(
