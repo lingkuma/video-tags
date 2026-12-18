@@ -5,7 +5,7 @@
 @media (max-width: 700px) {
   .switcher {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 4px;
     margin-block: 12px;
     padding: 3px;
@@ -18,7 +18,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 4px;
     min-height: 44px;
     padding: 4px 6px;
     border: 1px solid transparent;
@@ -36,5 +36,9 @@
     font-weight: 600;
     box-shadow: 0 1px 3px #292a2610;
     cursor: default;
+  }
+  .switcher b {
+    font-size: 11px;
+    color: #a7381d;
   }
 }

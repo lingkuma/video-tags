@@ -85,13 +85,16 @@ function toCatalogItem(row: z.infer<typeof rowsSchema>[number]): CatalogItem {
 
 export async function loadCatalog(
   client: SupabaseClient,
+  onFirstPage?: (items: CatalogItem[]) => void,
+  signal?: AbortSignal,
 ): Promise<CatalogItem[]> {
   const items = new Map<string, CatalogItem>();
   for (let offset = 0; ; offset += PAGE_SIZE) {
-    const { data, error } = await client.rpc("read_catalog", {
+    const query = client.rpc("read_catalog", {
       p_offset: offset,
       p_limit: PAGE_SIZE,
     });
+    const { data, error } = await (signal ? query.abortSignal(signal) : query);
     if (error) throw error;
     const rows = rowsSchema.parse(data);
     const before = items.size;
@@ -99,6 +102,7 @@ export async function loadCatalog(
       if (!items.has(row.work_id)) items.set(row.work_id, toCatalogItem(row));
     }
     if (rows.length < PAGE_SIZE) return [...items.values()];
+    if (offset === 0) onFirstPage?.([...items.values()]);
     if (before === items.size)
       throw new Error("Catalogue pagination made no progress");
   }

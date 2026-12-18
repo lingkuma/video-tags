@@ -1,0 +1,78 @@
+.importButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 9px;
+  font-size: 13px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.importButton:hover {
+  background: var(--soft-accent);
+}
+.notice,
+.mobileCount,
+.new {
+  font-size: 10px;
+  color: white;
+  background: #ae4227;
+  font-weight: 600;
+  border-radius: 14px;
+  min-width: 19px;
+  line-height: 18px;
+  text-align: center;
+  padding-inline: 6px;
+}
+.notice {
+  margin-left: auto;
+}
+.mobileCount {
+  position: absolute;
+  transform: translate(15px, -3px);
+}
+.new {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border-radius: 5px;
+  letter-spacing: 0.06em;
+  z-index: 1;
+}
+.more {
+  display: flex;
+  justify-content: center;
+  padding: 22px 0;
+}
+.quiet {
+  margin: 20px 0;
+  color: #706c61;
+  font-size: 14px;
+  text-align: center;
+}
+.coverImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+@media (max-width: 950px) {
+  .importButton span {
+    display: none;
+  }
+  .importButton {
+    padding: 0 7px;
+  }
+}
+@media (max-width: 700px) {
+  .importButton {
+    display: none;
+  }
+}

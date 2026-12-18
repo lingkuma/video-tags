@@ -19,8 +19,8 @@ These decisions resolve open implementation details in `Task.md`. The task file 
 ## New-video and unread semantics
 
 - `follows.created_at` is the follow baseline. Existing channel videos are not presented as new merely because they were first imported after the follow.
-- A video counts as new for a follow when its valid `published_at` is later than `follows.created_at`; unknown publish times are not automatically treated as new.
-- The update feed is unread when `published_at > last_seen_at`, with `last_seen_at` initialized to the follow time. Opening the update page advances the followed channels' `last_seen_at` to the current time.
+- A poll checks publication time against the previous successful scan and each follow's start. If a provider omits the date, only previously unseen items ahead of a known video qualify. Initial scans and historical imports do not create notifications.
+- Opening a video writes a private read receipt for that account. Opening the feed leaves unread counts intact. Marking all read records receipts for the current updates and advances `last_seen_at`. Unfollowing removes that account's receipts for the channel.
 - Polling is idempotent and must not backdate `last_checked_at` on failures. A successful empty poll still advances it.
 
 ## Data integrity and privacy
@@ -37,6 +37,6 @@ These decisions resolve open implementation details in `Task.md`. The task file 
 - Let Fugue's automatic right-sizing policy manage CPU and memory. Do not set explicit resource requests or limits unless Fugue allows tenant-level overrides; its current app resource policy is platform-managed.
 - Guests use the original localStorage library. Supabase Auth resolves email links on the client. Each account has a private, versioned account_libraries snapshot protected by RLS. A checked RPC binds the caller and expected revision to each save. Importing a guest library requires an explicit choice before the first cloud write. The shared catalogue uses read_catalog and authenticated publish_work. remove_work is admin-only and preserves a tombstone. User snapshots keep private legacy links, references for saved items and playlists, and author notes. The public listing never derives from these snapshots. Public uploader names are random nicknames, distinct from source creators.
 - When server-side features such as Supabase Auth callbacks, protected API routes, cron handlers, or server-only provider keys are added, switch the service to a Node.js runtime build and re-check resource sizing.
-- Use GitHub Actions for hourly polling unless Fugue's scheduled job feature is explicitly configured. The poll endpoint remains protected by `CRON_SECRET` and is safe to invoke more than once.
+- Supabase Cron dispatches one due page per minute via pg_net. Use a database-issued, single-use ticket and a short-lived job lease. A channel with followers shares one hourly poll. Successful pages commit their cursor and videos in one transaction. Polling, subscription-only baselines and historical imports share the queue. The static client only submits jobs and reads account-scoped progress.
 - Supabase remains the managed database/auth provider. No database or service credentials are stored in the repository; `.env.local` is ignored and `.env.example` contains names only.
 

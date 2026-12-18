@@ -18,26 +18,39 @@ export function useCatalog(
     nickname: string;
   }>();
   const [error, setError] = useState(false);
+  const [preview, setPreview] = useState<CatalogItem[]>([]);
+  const request = useRef<AbortController | null>(null);
   const generation = useRef(0);
   const refresh = useCallback(async () => {
     if (!ready) return;
     const token = ++generation.current;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     try {
       const client = configured ? getSupabase() : null;
       const [items, profile] = await Promise.all([
         client
-          ? loadCatalog(client)
+          ? loadCatalog(
+              client,
+              (items) => {
+                if (token === generation.current) setPreview(items);
+              },
+              controller.signal,
+            )
           : demoVideos.map((video) => ({ video, mine: false, uploader: null })),
         client && owner
           ? getCatalogProfile(client)
           : { admin: false, nickname: "" },
       ]);
-      if (token !== generation.current) return;
+      if (controller.signal.aborted || token !== generation.current) return;
       setCatalog({ items, ...profile });
+      setPreview([]);
       setError(false);
       return items;
     } catch {
-      if (token === generation.current) setError(true);
+      if (!controller.signal.aborted && token === generation.current)
+        setError(true);
     }
   }, [ready, configured, owner]);
   useEffect(() => {
@@ -45,12 +58,13 @@ export function useCatalog(
     const timer = setTimeout(onFocus, 0);
     window.addEventListener("focus", onFocus);
     return () => {
+      request.current?.abort();
       clearTimeout(timer);
       window.removeEventListener("focus", onFocus);
     };
   }, [refresh]);
   return {
-    items: catalog?.items ?? [],
+    items: catalog?.items ?? preview,
     admin: catalog?.admin ?? false,
     nickname: catalog?.nickname,
     loaded: !!catalog,

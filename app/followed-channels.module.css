@@ -1,0 +1,134 @@
+.feed {
+  border-block: 1px solid var(--line);
+  margin: 14px 0;
+  padding: 9px 0;
+  font-size: 13px;
+  color: #515249;
+}
+.feed p,
+.list small {
+  display: block;
+  color: #6a6b62;
+  font-size: 12px;
+  margin: 3px 0;
+  overflow-wrap: anywhere;
+}
+.feed .issue {
+  color: #9c452b;
+}
+.toolbar,
+.pills,
+.searchRow,
+.searchRow label,
+.list li,
+.feed button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.toolbar {
+  flex-wrap: wrap;
+}
+.toolbar > svg {
+  color: #b44f33;
+}
+.feed button {
+  flex: none;
+  min-height: 34px;
+  min-width: 34px;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background-color: var(--surface);
+  padding: 0 9px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.feed button:disabled {
+  cursor: default;
+}
+.feed button:enabled:hover,
+.feed button[aria-expanded="true"] {
+  background-color: #eeede7;
+}
+.feed .manage {
+  margin-left: auto;
+}
+.pills {
+  padding: 7px 4px 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.pills button {
+  max-width: min(260px, 85%);
+  border-radius: 18px;
+  padding-inline: 12px;
+}
+.pills span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.pills b {
+  background: #b44522;
+  color: #fff;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+.pills button[aria-pressed="true"],
+.pills button[aria-pressed="true"]:hover {
+  color: var(--surface);
+  background: #393b31;
+}
+.searchRow {
+  margin: 8px 0;
+}
+.searchRow label {
+  min-width: 0;
+  flex: 1;
+  padding: 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.searchRow input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+}
+.list {
+  max-height: min(42dvh, 340px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.list li {
+  justify-content: space-between;
+  padding: 8px 4px;
+  overflow-wrap: anywhere;
+}
+.list li + li {
+  border-top: 1px solid var(--line);
+}
+.list button[aria-pressed="false"] {
+  color: #914326;
+  background: var(--soft-accent);
+  border-color: transparent;
+}
+@media (max-width: 700px) {
+  .feed button {
+    min-height: 40px;
+    min-width: 38px;
+  }
+  .toolbar {
+    gap: 4px;
+  }
+  .searchRow input {
+    font-size: 16px;
+  }
+  .searchRow input::placeholder {
+    font-size: 12px;
+  }
+}

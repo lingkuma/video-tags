@@ -1,0 +1,143 @@
+.tabs,
+.row,
+.actions,
+.row button,
+.actions button,
+.tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tabs {
+  margin: 0 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  justify-content: center;
+  flex: 1;
+  font-size: 14px;
+  min-height: 40px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: #706c60;
+  cursor: pointer;
+}
+.tabs button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: #8c452b;
+  font-weight: 600;
+}
+.panel form {
+  gap: 9px;
+}
+.panel p,
+.panel strong {
+  overflow-wrap: anywhere;
+}
+.panel p {
+  margin: 0;
+  line-height: 1.65;
+}
+.panel form button {
+  justify-content: center;
+}
+.panel p[role="alert"] {
+  color: #962f19;
+}
+.panel p[role="status"] {
+  color: #486035;
+}
+.row {
+  justify-content: space-between;
+  font-size: 14px;
+  margin-top: 12px;
+}
+.row span {
+  font-size: 12px;
+  color: #914423;
+  white-space: nowrap;
+}
+.job {
+  border-top: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.job p {
+  font-size: 12px;
+  margin-block: 5px;
+}
+.job progress {
+  display: block;
+  width: 100%;
+  height: 5px;
+  accent-color: var(--accent);
+  margin: 8px 0;
+}
+.actions {
+  flex-wrap: wrap;
+}
+.actions button,
+.row button {
+  font-size: 12px;
+  min-height: 36px;
+  cursor: pointer;
+  color: #934f32;
+  padding: 0 8px;
+  border-radius: 7px;
+}
+.actions button {
+  background: #f4f0e7;
+}
+.actions button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.actions button:hover,
+.row button:hover {
+  background: var(--soft-accent);
+}
+.mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  border-radius: 10px;
+  padding: 4px;
+  background: #efeee8;
+}
+.mode button {
+  cursor: pointer;
+  font-size: 13px;
+  min-height: 38px;
+  border-radius: 7px;
+  color: #605d52;
+}
+.mode button[aria-pressed="true"] {
+  background: var(--surface);
+  color: #8f4624;
+  box-shadow: 0 1px 3px #332c211a;
+}
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  max-width: 100%;
+  font-size: 12px;
+  padding: 7px 10px;
+  margin: 10px 0 4px;
+  color: #824527;
+  border: 1px solid #e6d4c7;
+  border-radius: 8px;
+  background: #fcf3eb;
+  cursor: pointer;
+}
+.banner span:first-of-type {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.banner strong,
+.banner svg,
+.banner span:not(:first-of-type) {
+  flex: none;
+}

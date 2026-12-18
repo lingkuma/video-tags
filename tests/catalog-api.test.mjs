@@ -65,7 +65,13 @@ test("loads ordered pages of work, deduplicates page overlap and maps only retur
       { ...row, work_id: "bilibili-BV17x411w7KC", mine: false, uploader: null },
     ]);
   });
-  const results = await loadCatalog(client);
+  const previews = [];
+  const results = await loadCatalog(client, (items) => previews.push(items));
+  assert.deepEqual(
+    previews.map((items) => items.length),
+    [100],
+  );
+  assert.equal(previews[0][0].video.title, row.title);
   assert.equal(offsets.length, 2);
   assert.equal(results.length, offsets[1] + 2);
   assert.deepEqual(results[0], {

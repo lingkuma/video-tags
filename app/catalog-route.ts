@@ -7,6 +7,7 @@ type Section =
   | "saved"
   | "library"
   | "added"
+  | "updates"
   | "personal"
   | "private";
 export function catalogLink(section: Section, id = "") {
@@ -25,7 +26,7 @@ export function useCatalogRoute() {
     () => "",
   );
   const match =
-    /^#\/(work|author|playlist|saved|library|added|legacy|personal|private)(?:\/([^/]+))?$/.exec(
+    /^#\/(work|author|playlist|saved|library|added|legacy|personal|private|updates)(?:\/([^/]+))?$/.exec(
       hash,
     );
   try {

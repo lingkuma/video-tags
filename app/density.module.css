@@ -1,0 +1,45 @@
+.switcher {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #eeede7;
+}
+.switcher button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  min-width: 32px;
+  padding-inline: 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #67675e;
+  font-size: 12px;
+}
+.switcher button:hover {
+  color: var(--ink);
+}
+.switcher button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 3px #302c1d1f;
+  color: #904427;
+  font-weight: 600;
+}
+.switcher button:focus-visible {
+  z-index: 1;
+  outline-offset: 0;
+}
+@media (max-width: 960px) {
+  .switcher button {
+    padding-inline: 5px;
+    min-height: 34px;
+  }
+  .switcher span {
+    display: none;
+  }
+}

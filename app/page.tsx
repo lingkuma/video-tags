@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUp,
   ArrowDown,
+  Bell,
+  CloudDownload,
   ListPlus,
   ListMusic,
   UserRound,
@@ -39,6 +41,18 @@ import { messages as m } from "@/messages/zh-CN";
 import { Account } from "./account";
 import { useAccountLibrary } from "./use-account-library";
 import { Editor } from "./editor";
+import { DensitySwitch } from "./density";
+import {
+  AddMode,
+  ChannelImport,
+  QueueStatus,
+  useImports,
+} from "./channel-import";
+import { FollowedChannels } from "./followed-channels";
+import { useChannelFeed } from "./use-channel-feed";
+import { summarizeFeed } from "@/lib/channel-feed";
+import { feedMessages } from "@/messages/channel-feed";
+import hub from "./library-hub.module.css";
 import { LibrarySwitch } from "./library-switch";
 import { WorkTags } from "./work-tags";
 import { PlaylistPanel } from "./playlists";
@@ -59,6 +73,7 @@ import { getSupabase } from "@/lib/supabase/browser";
 import { publishWork, removeWork, setWorkTag } from "@/lib/supabase/catalog";
 const tabs = [
   ["library", LayoutGrid],
+  ["updates", Bell],
   ["personal", LockKeyhole],
   ["saved", Bookmark],
   ["added", Link2],
@@ -69,6 +84,7 @@ type Panel =
   | "index"
   | "edit"
   | "add"
+  | "imports"
   | "playlists"
   | "authors"
   | "share"
@@ -120,6 +136,26 @@ function LibraryView({
 }) {
   const { storageStatus, cloudStatus, user } = store;
   const catalog = useCatalog(store.ready, store.configured, user?.id);
+  const feed = useChannelFeed(
+    store.ready && store.configured,
+    user?.id,
+    catalog.refresh,
+  );
+  const { unread, followed } = summarizeFeed(feed, "");
+  const following = new Set(followed.map((c) => c.id));
+  const unreadIds = new Set(
+    feed.updates.filter((u) => u.unread).map((u) => u.work_id),
+  );
+  const [selectedChannel, setSelectedChannel] = useState<string | null>(null);
+  const filterChannel =
+    selectedChannel && following.has(selectedChannel) ? selectedChannel : null;
+  const refreshCatalog = catalog.refresh;
+  const refreshFeed = feed.refresh;
+  const refreshImports = useCallback(() => {
+    void refreshCatalog();
+    void refreshFeed();
+  }, [refreshCatalog, refreshFeed]);
+  const queue = useImports(!!user && store.configured, refreshImports);
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState("");
   const [publishError, setPublishError] = useState("");
@@ -152,7 +188,10 @@ function LibraryView({
   }
   const { section, id } = useCatalogRoute();
   const tab: Tab =
-    section === "saved" || section === "added" || section === "personal"
+    section === "saved" ||
+    section === "added" ||
+    section === "personal" ||
+    section === "updates"
       ? section
       : "library";
   const { playlists = [], authorNotes = [] } = data;
@@ -169,6 +208,11 @@ function LibraryView({
         : undefined;
   const record =
     work && section !== "private" ? records.get(work.id) : undefined;
+  const unreadWork = record && unreadIds.has(id) ? id : null;
+  const markRead = feed.markRead;
+  useEffect(() => {
+    if (unreadWork) void markRead(unreadWork);
+  }, [unreadWork, markRead]);
   const authors = new Map<string, string>();
   for (const { creator } of [...authorNotes, ...publicVideos, ...privateVideos])
     if (creator.trim()) authors.set(authorKey(creator), creator);
@@ -207,6 +251,10 @@ function LibraryView({
   const { savedIds } = data;
   const lists = {
     library: publicVideos,
+    updates: feed.updates.flatMap((row) => {
+      if (filterChannel && row.channel_id !== filterChannel) return [];
+      return records.get(row.work_id)?.video ?? [];
+    }),
     saved: personalVideos.filter((video) => savedIds.includes(video.id)),
     added: publicVideos.filter((v) => records.get(v.id)?.mine),
     personal: privateVideos,
@@ -234,6 +282,18 @@ function LibraryView({
     filters,
     platform,
   );
+  const resultKey = JSON.stringify([
+    section,
+    id,
+    query,
+    platform,
+    filters,
+    uploaders,
+    filterChannel,
+  ]);
+  const [range, setRange] = useState({ key: "", size: 48 });
+  const visibleCount = range.key === resultKey ? range.size : 48;
+  const visibleResults = results.slice(0, visibleCount);
   function move(from: string, to: string) {
     if (!playlist || !editable || from === to) return;
     const videoIds = [...playlist.videoIds];
@@ -285,6 +345,7 @@ function LibraryView({
   }
 
   function show(kind: Panel, video?: DemoVideo) {
+    if (kind === "imports") void queue.reload();
     if ((kind === "add" || kind === "edit") && !editable) return;
     if (kind === "add") setChoice("private");
     if (kind === "share" && !user) return signIn();
@@ -467,7 +528,11 @@ function LibraryView({
             >
               <Icon />
               {m[name]}
-              <small>{lists[name].length}</small>
+              {name === "updates" ? (
+                unread > 0 && <b className={hub.notice}>{unread}</b>
+              ) : (
+                <small>{lists[name].length}</small>
+              )}
             </button>
           ))}
           <button
@@ -477,6 +542,10 @@ function LibraryView({
             <ListMusic />
             {m.playlists}
             <small>{playlists.length}</small>
+          </button>
+          <button onClick={() => show("imports")}>
+            <CloudDownload />
+            {m.imports}
           </button>
           <button
             aria-current={author ? "page" : undefined}
@@ -542,6 +611,15 @@ function LibraryView({
             busy={store.busy || submitting}
           />
           <button
+            className={hub.importButton}
+            onClick={() => show("imports")}
+            title={m.imports}
+            aria-label={m.imports}
+          >
+            <CloudDownload size={16} />
+            <span>{m.imports}</span>
+          </button>
+          <button
             className="primary"
             disabled={!editable}
             onClick={() => show("add")}
@@ -551,6 +629,7 @@ function LibraryView({
           </button>
         </header>
 
+        <QueueStatus queue={queue} onOpen={() => show("imports")} />
         {catalog.error ? (
           <p role="alert" className="storage-warning">
             {m.catalogError}{" "}
@@ -724,12 +803,20 @@ function LibraryView({
           </section>
         ) : (
           <>
-            {!special && (tab === "library" || tab === "personal") && (
-              <LibrarySwitch active={tab} onChange={(next) => navigate(next)} />
-            )}
+            {!special &&
+              (tab === "library" ||
+                tab === "personal" ||
+                tab === "updates") && (
+                <LibrarySwitch
+                  active={tab}
+                  unread={unread}
+                  onChange={(next) => navigate(next)}
+                />
+              )}
             <div className="heading">
               <h1>{heading}</h1>
               <span role="status">{m.count(results.length)}</span>
+              <DensitySwitch />
               <label className="platform">
                 <ListFilter />
                 <select
@@ -748,6 +835,19 @@ function LibraryView({
                 <ChevronDown />
               </label>
             </div>
+            {tab === "updates" && (
+              <FollowedChannels
+                feed={feed}
+                selected={filterChannel}
+                onSelect={(key) => {
+                  setSelectedChannel(key);
+                  clearFilters();
+                }}
+                onImport={() => show("imports")}
+                signedIn={!!user}
+                signIn={signIn}
+              />
+            )}
             {tab === "personal" && (
               <p className="catalog-tip">
                 <LockKeyhole size={14} />
@@ -763,43 +863,45 @@ function LibraryView({
                 disabled={!editable}
               />
             )}
-            <div className="filters">
-              <div className="chips" role="group" aria-label={m.selectTags}>
-                <button
-                  aria-pressed={!filters.length}
-                  onClick={() => setFilters([])}
-                >
-                  {m.all}
-                </button>
-                {chips.map((tag) => (
+            {(tab !== "updates" || entries.length > 0) && (
+              <div className="filters">
+                <div className="chips" role="group" aria-label={m.selectTags}>
                   <button
-                    key={tag}
-                    aria-pressed={filters.includes(tag)}
-                    onClick={() => toggleTag(tag)}
+                    aria-pressed={!filters.length}
+                    onClick={() => setFilters([])}
                   >
-                    {tag}
+                    {m.all}
                   </button>
-                ))}
+                  {chips.map((tag) => (
+                    <button
+                      key={tag}
+                      aria-pressed={filters.includes(tag)}
+                      onClick={() => toggleTag(tag)}
+                    >
+                      {tag}
+                    </button>
+                  ))}
+                </div>
+                {tab !== "personal" && (
+                  <UploaderFilter
+                    names={names}
+                    selected={uploaders}
+                    onChange={(next) => {
+                      if (tab === "added") navigate("library");
+                      setUploaders(next);
+                    }}
+                    onMine={user ? () => navigate("added") : undefined}
+                  />
+                )}
+                <button
+                  className="index"
+                  aria-label={m.index}
+                  onClick={() => show("index")}
+                >
+                  <Tags />
+                </button>
               </div>
-              {tab !== "personal" && (
-                <UploaderFilter
-                  names={names}
-                  selected={uploaders}
-                  onChange={(next) => {
-                    if (tab === "added") navigate("library");
-                    setUploaders(next);
-                  }}
-                  onMine={user ? () => navigate("added") : undefined}
-                />
-              )}
-              <button
-                className="index"
-                aria-label={m.index}
-                onClick={() => show("index")}
-              >
-                <Tags />
-              </button>
-            </div>
+            )}
             {isFiltered && (
               <div className="summary">
                 <span>
@@ -816,7 +918,7 @@ function LibraryView({
             )}
 
             <section className="grid-v" aria-label={heading}>
-              {results.map((video) => {
+              {visibleResults.map((video) => {
                 const personal = isPrivate(video);
                 const image = coverFor(video);
                 const position = playlist?.videoIds.indexOf(video.id) ?? -1;
@@ -849,10 +951,26 @@ function LibraryView({
                         navigate(personal ? "private" : "work", video.id)
                       }
                       aria-label={m.details(video.title)}
-                      style={
-                        image ? { backgroundImage: `url("${image}")` } : {}
-                      }
                     >
+                      {image && (
+                        // Remote covers stay on the provider and load only near the viewport.
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          key={image}
+                          className={hub.coverImage}
+                          alt=""
+                          src={image}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={(event) => {
+                            event.currentTarget.hidden = true;
+                          }}
+                        />
+                      )}
+                      {!personal && unreadIds.has(video.id) && (
+                        <b className={hub.new}>{feedMessages.new}</b>
+                      )}
                       {!image && <Link2 size={36} />}
                       <span className="badge">
                         <span
@@ -965,39 +1083,60 @@ function LibraryView({
                 );
               })}
             </section>
-            {!results.length && editable && (
-              <section className="empty">
-                <LibraryBig />
-                <h2>{isFiltered ? m.empty : m.start}</h2>
-                <p>
-                  {isFiltered
-                    ? m.emptyHint
-                    : playlist
-                      ? m.listHint
-                      : tab === "saved"
-                        ? m.favoriteHint
-                        : tab === "personal"
-                          ? m.privateHint
-                          : m.addedHint}
-                </p>
+            {visibleCount < results.length && (
+              <div className={hub.more}>
                 <button
-                  className="primary"
+                  className="secondary"
                   onClick={() =>
-                    isFiltered
-                      ? clearFilters()
-                      : tab === "saved" || playlist
-                        ? navigate("library")
-                        : show("add")
+                    setRange({ key: resultKey, size: visibleCount + 48 })
                   }
                 >
-                  {isFiltered
-                    ? m.clear
-                    : tab === "saved" || playlist
-                      ? m.browse
-                      : m.add}
+                  {m.more(visibleCount, results.length)}{" "}
+                  <ChevronDown size={16} />
                 </button>
-              </section>
+              </div>
             )}
+            {tab === "updates" &&
+              !isFiltered &&
+              !results.length &&
+              followed.length > 0 &&
+              !feed.loading &&
+              catalog.loaded && <p className={hub.quiet}>{m.noUpdates}</p>}
+            {!results.length &&
+              editable &&
+              (tab !== "updates" || isFiltered) && (
+                <section className="empty">
+                  <LibraryBig />
+                  <h2>{isFiltered ? m.empty : m.start}</h2>
+                  <p>
+                    {isFiltered
+                      ? m.emptyHint
+                      : playlist
+                        ? m.listHint
+                        : tab === "saved"
+                          ? m.favoriteHint
+                          : tab === "personal"
+                            ? m.privateHint
+                            : m.addedHint}
+                  </p>
+                  <button
+                    className="primary"
+                    onClick={() =>
+                      isFiltered
+                        ? clearFilters()
+                        : tab === "saved" || playlist
+                          ? navigate("library")
+                          : show("add")
+                    }
+                  >
+                    {isFiltered
+                      ? m.clear
+                      : tab === "saved" || playlist
+                        ? m.browse
+                        : m.add}
+                  </button>
+                </section>
+              )}
           </>
         )}
       </main>
@@ -1028,6 +1167,9 @@ function LibraryView({
               }
             >
               <Icon />
+              {index === 4 && unread > 0 && (
+                <b className={hub.mobileCount}>{unread}</b>
+              )}
               {m.mobile[index]}
             </button>
           ),
@@ -1066,9 +1208,36 @@ function LibraryView({
             <X />
           </button>
         </div>
-        {panel === "help" ? (
+        {(panel === "add" || panel === "imports") && (
+          <AddMode
+            bulk={panel === "imports"}
+            onChange={() => show(panel === "add" ? "imports" : "add")}
+          />
+        )}
+        {panel === "imports" ? (
+          <ChannelImport
+            signedIn={!!user}
+            signIn={signIn}
+            queue={queue}
+            following={following}
+            onFollow={(channel) => feed.follow(channel, true)}
+            onView={(name) => {
+              navigate("library");
+              setQuery(name);
+            }}
+          />
+        ) : panel === "help" ? (
           <>
             <div className="more-links">
+              <button onClick={() => navigate("updates")}>
+                <Bell size={18} />
+                {m.updates}
+                {unread > 0 && <b className={hub.notice}>{unread}</b>}
+              </button>
+              <button onClick={() => show("imports")}>
+                <CloudDownload size={18} />
+                {m.imports}
+              </button>
               <button onClick={() => show("authors")}>
                 <UserRound size={18} />
                 {m.authors}
