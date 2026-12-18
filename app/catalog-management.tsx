@@ -170,6 +170,7 @@ export function CatalogManagement({
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const start = useRef<HTMLDivElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
   const [association, setAssociation] = useState<ChannelsByWork | null>();
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -223,11 +224,10 @@ export function CatalogManagement({
     page,
   );
   const pageCount = selectedInResults(rows, active).length;
+  const applied = dimensions.filter((k) => filters[k]);
   const description = [
     filters.query.trim(),
-    ...dimensions
-      .filter((k) => filters[k])
-      .map((k) => m[k] + "「" + label(k, filters[k]) + "」"),
+    ...applied.map((k) => m[k] + "「" + label(k, filters[k]) + "」"),
     ...filters.tags.map((tag) => "#" + tag),
   ]
     .filter(Boolean)
@@ -339,7 +339,7 @@ export function CatalogManagement({
         onClick={() => {
           if (key === "tags") toggleTag(value);
           else update({ [key]: chosen ? "" : value });
-          go(1);
+          controls.current?.scrollIntoView({ block: "start" });
         }}
       >
         <bdi>{short ?? text}</bdi>
@@ -410,7 +410,12 @@ export function CatalogManagement({
           {common.clear}
         </button>
       </div>
-      <div className={s.filters} role="group" aria-label={m.filters}>
+      <div
+        className={s.filters}
+        ref={controls}
+        role="group"
+        aria-label={m.filters}
+      >
         {dimensions.map(filterMenu)}
         {filterMenu("tags")}
       </div>
@@ -428,10 +433,22 @@ export function CatalogManagement({
           </button>
         </p>
       )}
-      {filters.channel && <p>{m.channelHint}</p>}
-      {filters.tags.length > 0 && (
-        <div className={s.tags}>
-          {m.tagHint}
+      {(applied.length > 0 || filters.tags.length > 0) && (
+        <div className={s.tags} role="group" aria-label={m.applied}>
+          {applied.map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-label={m.clearField(m[key])}
+              onClick={() => update({ [key]: "" })}
+            >
+              <bdi>
+                {m[key]} · {label(key, filters[key])}
+              </bdi>
+              <X size={14} />
+            </button>
+          ))}
+          {filters.tags.length > 1 && m.tagHint}
           {filters.tags.map((tag) => (
             <button
               key={tag}
@@ -439,12 +456,13 @@ export function CatalogManagement({
               aria-label={common.removeTag(tag)}
               onClick={() => toggleTag(tag)}
             >
-              {tag}
+              <bdi>#{tag}</bdi>
               <X size={14} />
             </button>
           ))}
         </div>
       )}
+      {filters.channel && <p>{m.channelHint}</p>}
       <div className={s.scope} ref={start}>
         <strong role="status">{m.matches(results.length)}</strong>
         {pager}
@@ -453,6 +471,7 @@ export function CatalogManagement({
         <label>
           <input
             type="checkbox"
+            aria-label={m.selectPage(rows.length)}
             disabled={!rows.length}
             checked={!!rows.length && pageCount === rows.length}
             ref={(box) => {

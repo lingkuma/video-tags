@@ -222,6 +222,14 @@
 .tags button:hover {
   background: #e9e6dc;
 }
+.panel > .tags button {
+  background: var(--soft-accent);
+  color: #793721;
+  text-align: left;
+}
+.tags button svg {
+  flex-shrink: 0;
+}
 .empty {
   padding: 60px 0;
   text-align: center;

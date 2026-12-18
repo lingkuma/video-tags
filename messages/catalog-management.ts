@@ -4,6 +4,8 @@ export const managementMessages = {
   total: (n: number) => "公开作品 " + n + " 部",
   search: "搜索标题、ID、作者、上传者或标签",
   filters: "筛选公开作品",
+  applied: "已用筛选条件",
+  clearField: (field: string) => "清除" + field + "筛选",
   platform: "平台",
   creator: "视频作者",
   uploader: "上传者",
