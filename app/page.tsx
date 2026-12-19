@@ -259,7 +259,7 @@ function LibraryView({
   const [platform, setPlatform] = useState<Platform | "all">("all");
   const [filters, setFilters] = useState<string[]>([]);
   const [panel, setPanel] = useState<Panel>("help");
-  const [choice, setChoice] = useState<"private" | "public">("private");
+  const [choice, setChoice] = useState<"public" | "private">("public");
   const visibility =
     panel === "add" ? choice : panel === "edit" ? "private" : "public";
   const [editing, setEditing] = useState<DemoVideo>();
@@ -391,7 +391,7 @@ function LibraryView({
       void queue.reload();
     }
     if ((kind === "add" || kind === "edit") && !editable) return;
-    if (kind === "add") setChoice("private");
+    if (kind === "add") setChoice("public");
     if (kind === "share" && !user) return signIn();
     setNotice("");
     setPublishError("");

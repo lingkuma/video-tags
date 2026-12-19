@@ -176,7 +176,7 @@ export function Editor({
             className={styles.options}
             disabled={busy}
           >
-            {(["private", "public"] as const).map((value) => {
+            {(["public", "private"] as const).map((value) => {
               const Icon = value === "private" ? LockKeyhole : Globe;
               return (
                 <label key={value}>

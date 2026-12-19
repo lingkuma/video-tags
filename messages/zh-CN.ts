@@ -39,7 +39,7 @@ export const messages = {
   privateRemoved: "影片已从私人影片中移除。",
   personalLimit: "个人库已达 500 部上限，请先整理收藏和播放列表。",
   publicInfo:
-    "添加视频时可以选择私人或公开。公开发布需要登录，所有人都能看到公开作品，只有管理员能下架。",
+    "添加视频时默认选中「公开」。如果只想自己看，请选择「私人」。公开发布需要登录，所有人都能看到公开作品，只有管理员能下架。",
   pickUploader: "已按上传者筛选",
   playlists: "播放列表",
   addPlaylist: "加入播放列表",
