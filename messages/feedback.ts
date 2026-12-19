@@ -37,4 +37,5 @@ export const feedbackMessages = {
   guest: "登录后可以写公开评价或私人评价。",
   empty: "还没有公开评价。",
   mine: "我",
+  unknownAuthor: "用户",
 };

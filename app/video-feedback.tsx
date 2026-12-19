@@ -166,7 +166,7 @@ export function VideoFeedback({
   const ownPublic = shared.find((review) => review.mine);
   return (
     <div className={styles.feedback} role="group" aria-label={m.title}>
-      {(note.trim() || canEditNote) && (
+      {(isPrivate || note.trim() || canEditNote) && (
         <Entry
           kind={isPrivate ? "localNote" : "globalNote"}
           editable={canEditNote}
@@ -187,10 +187,10 @@ export function VideoFeedback({
         )
       )}
       <div hidden={loading || loadError}>
-        {canReview && (
+        {(isPrivate || canReview) && (
           <Entry
             kind="private"
-            editable
+            editable={canReview}
             value={personal?.body ?? ""}
             save={(body) => onSaveReview("private", body)}
           />
@@ -209,7 +209,7 @@ export function VideoFeedback({
               .map((review, index) => (
                 <article className={styles.review} key={index}>
                   <div className={styles.byline}>
-                    <strong>{review.author}</strong>
+                    <strong>{review.author || m.unknownAuthor}</strong>
                     <time dateTime={review.updatedAt}>
                       {new Date(review.updatedAt).toLocaleDateString("zh-CN")}
                     </time>

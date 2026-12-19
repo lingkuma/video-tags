@@ -205,8 +205,9 @@ export function useAccountLibrary() {
       } else {
         revision = await saveLibrary(client, base.owner, next, base.revision);
       }
-      if (activeOwner.current === base.owner)
-        setCloud({ ...draft, revision, status: "ready" });
+      if (activeOwner.current !== base.owner) return false;
+      setCloud({ ...draft, revision, status: "ready" });
+      return true;
     } catch (error) {
       if (activeOwner.current === base.owner)
         setCloud({
@@ -223,7 +224,7 @@ export function useAccountLibrary() {
     if (!editable || (owner ?? null) !== activeOwner.current) return;
     const validated = librarySchema.parse(next);
     if (owner && current) {
-      void write(validated, current);
+      return write(validated, current);
     } else {
       let status = guest.status;
       try {
@@ -233,6 +234,7 @@ export function useAccountLibrary() {
         status = "temporary";
       }
       setGuest({ library: validated, status });
+      return true;
     }
   }
 

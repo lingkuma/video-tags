@@ -4,7 +4,8 @@ export const editorMessages = {
   public: "公开",
   privateNotice: "视频和标签仅自己可见，登录同一账号即可同步。",
   localNotice: "视频和标签只保存在这个浏览器里。",
-  publicNotice: "视频和标签将对所有人公开，只有管理员能下架作品。",
+  publicNotice:
+    "视频和标签将对所有人公开，只有管理员能下架作品。私人备注和评价不会随视频发布。",
   publicTags: "公共标签",
   privateTags: "私人标签",
   publicExists: "公共作品库已有这部作品。",

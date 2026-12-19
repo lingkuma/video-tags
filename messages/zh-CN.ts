@@ -14,6 +14,7 @@ export const messages = {
   share: "发布到公共作品库",
   viewPublic: "查看公开版本",
   uploader: "上传者",
+  videoNote: "视频备注",
   system: "系统示例",
   unavailable: "系统同步或原账号已注销",
   noName: "作者未填写",

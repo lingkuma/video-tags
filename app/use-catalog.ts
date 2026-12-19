@@ -91,6 +91,21 @@ export function useCatalog(
     loaded: !!catalog,
     error,
     refresh,
+    noteChanged(id: string, note: string) {
+      setCatalog(
+        (current) =>
+          current && {
+            ...current,
+            items: current.items.map((item) =>
+              item.video.id === id
+                ? { ...item, video: { ...item.video, note } }
+                : item,
+            ),
+          },
+      );
+      // Replace any in-flight page read that may predate the write.
+      void refresh();
+    },
     reconcileRemoved,
   };
 }

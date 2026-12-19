@@ -28,6 +28,7 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  StickyNote,
   Tags,
   X,
 } from "lucide-react";
@@ -67,6 +68,7 @@ import {
 import { AuthorIntro, WorkPlayer, coverFor } from "./details";
 
 import { useCatalog } from "./use-catalog";
+import { WorkFeedback } from "./work-feedback";
 import { UploaderFilter } from "./uploader-filter";
 import {
   libraryView,
@@ -898,6 +900,27 @@ function LibraryView({
                 </button>
                 {bookmark(work)}
               </div>
+              {(privateDetail || store.configured) && (
+                <WorkFeedback
+                  key={section + "/" + work.id}
+                  video={work}
+                  isPrivate={privateDetail}
+                  canReview={
+                    privateDetail ? editable : !!user && !store.recovery
+                  }
+                  canEditNote={
+                    privateDetail
+                      ? editable
+                      : admin || (!!user && !store.recovery && !!record?.mine)
+                  }
+                  onNoteChanged={catalog.noteChanged}
+                  savePrivate={async (video) => {
+                    if (!editable || !privateDetail) throw new Error();
+                    const next = savePrivateVideo(store.data, video, "edit");
+                    if (!next || !(await store.update(next))) throw new Error();
+                  }}
+                />
+              )}
             </div>
           </section>
         ) : (
@@ -1124,6 +1147,12 @@ function LibraryView({
                         {video.title}
                       </button>
                     </div>
+                    {video.note && (
+                      <p className={hub.note} title={video.note}>
+                        <StickyNote aria-label={m.videoNote} size={14} />
+                        <span>{video.note}</span>
+                      </p>
+                    )}
                     {creatorLink(video)}
                     {playlist && !isFiltered && (
                       <div className="order">
