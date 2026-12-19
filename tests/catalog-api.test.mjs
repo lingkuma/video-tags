@@ -172,6 +172,7 @@ test("feedback edits and deletions target independent scopes and never send user
     setWorkReview(work.id, "public", "a".repeat(2001), client),
   );
   await assert.rejects(setWorkNote(work.id, "a".repeat(501), client));
+  await assert.rejects(setWorkNote(work.id, "🌙".repeat(251), client));
   assert.deepEqual(calls, [
     ["set_work_note", { p_work_id: work.id, p_note: "New" }],
     [

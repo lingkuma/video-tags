@@ -173,15 +173,14 @@ export function addTag(current: string[], text: string, existing: string[]) {
   return [...new Set([...current, name])];
 }
 
-// Match PostgreSQL char_length, including for emoji outside the BMP.
-export const noteSchema = z
-  .string()
-  .trim()
-  .refine((s) => [...s].length <= 500);
-export const reviewSchema = z
-  .string()
-  .trim()
-  .refine((s) => [...s].length <= 2000);
+// Match the database's utf16_length and the textarea's maxLength.
+const feedbackText = (limit: number) =>
+  z
+    .string()
+    .trim()
+    .refine((text) => text.length <= limit);
+export const noteSchema = feedbackText(500);
+export const reviewSchema = feedbackText(2000);
 
 export const storedVideoSchema = z
   .object({
