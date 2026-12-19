@@ -30,16 +30,44 @@ export const sourceFields = z.object({
   platform: z.enum(["youtube", "bilibili"]),
   kind: z.enum(["channel", "import", "watch", "poll", "playlist"]).optional(),
   channel: z.string().min(1).max(120),
+  since: z.iso.datetime({ offset: true }).optional(),
+  name: label.optional(),
 });
 const sourceSchema = sourceFields
   .extend({ cursor })
-  .refine(({ platform, kind, channel }) => {
+  .refine(({ platform, kind, channel, since, cursor }) => {
+    if (kind === "poll" && (!since || channel.startsWith("@"))) return false;
+    if (kind === "watch" && cursor !== null) return false;
     if (kind === "playlist")
       return platform === "youtube" && playlistId.safeParse(channel).success;
     return (platform === "youtube" ? youtubeSource : uid).safeParse(channel)
       .success;
   });
 export type ChannelSource = z.infer<typeof sourceSchema>;
+
+// Providers return newest first. Finish the entire boundary page (including
+// any out-of-order rows), but never follow an undated page into history.
+function recentPage(page: ChannelPage, since: number): ChannelPage {
+  const now = Date.now();
+  let reachedHistory = false;
+  const items = page.items.filter(({ publishedAt }) => {
+    if (!publishedAt) return false;
+    const time = Date.parse(publishedAt);
+    if (time <= since) reachedHistory = true;
+    return time > since && time <= now;
+  });
+  return {
+    ...page,
+    items,
+    total: null,
+    skipped: 0,
+    next: items.length && !reachedHistory ? page.next : null,
+  };
+}
+
+function watchChannel(channelId: string, name: string): ChannelPage {
+  return { channelId, name, total: null, items: [], next: null, skipped: 0 };
+}
 
 const biliEnvelope = z.object({
   code: z.number().int(),
@@ -66,8 +94,7 @@ const biliItem = z.object({
 
 async function bilibili(
   read: ReadSource,
-  channel: string,
-  cursor: string | null,
+  { channel, cursor, kind }: ChannelSource,
 ): Promise<ChannelPage> {
   const resume =
     cursor === null
@@ -85,7 +112,7 @@ async function bilibili(
     type: "1",
     biz_id: channel,
     otype: "2",
-    ps: "20",
+    ps: kind === "watch" ? "1" : "20",
     direction: "false",
     desc: "true",
     sort_field: "1",
@@ -103,7 +130,13 @@ async function bilibili(
   const seen = (resume?.seen ?? 0) + list.length;
   if (!list.length && (page.has_more || (!resume && page.total_count)))
     fail("invalid_response");
-  if (!page.has_more && seen < page.total_count) fail("incomplete");
+  if (
+    kind !== "poll" &&
+    kind !== "watch" &&
+    !page.has_more &&
+    seen < page.total_count
+  )
+    fail("incomplete");
   const items: Video[] = [];
   let name: string | undefined;
   for (const raw of list) {
@@ -127,6 +160,7 @@ async function bilibili(
     });
   }
   if (list.length && !name) fail("invalid_response");
+  if (kind === "watch") return watchChannel(channel, name ?? channel);
   let next: string | null = null;
   if (page.has_more) {
     const tail = z.object({ id: aid }).safeParse(list.at(-1));
@@ -160,7 +194,15 @@ const playlist = z.object({
   pageInfo: z.object({ totalResults: z.number().int().nonnegative() }),
   nextPageToken: youtubeToken.optional(),
 });
-const entry = z.object({ contentDetails: z.object({ videoId: youtubeId }) });
+const entry = z.object({
+  contentDetails: z.object({
+    videoId: youtubeId,
+    videoPublishedAt: z.iso
+      .datetime({ offset: true })
+      .optional()
+      .catch(undefined),
+  }),
+});
 const publicVideo = z.object({
   id: youtubeId,
   snippet: z.object({
@@ -183,8 +225,8 @@ type GoogleApi = ReturnType<typeof googleApi>;
 
 async function youtubeApi(
   get: GoogleApi,
-  channel: string,
-  cursor: string | null,
+  { channel, cursor, kind, name: knownName }: ChannelSource,
+  since?: number,
 ): Promise<ChannelPage> {
   const resume =
     cursor === null
@@ -200,7 +242,10 @@ async function youtubeApi(
         );
   let id: string, name: string;
   if (resume) ({ id, name } = resume);
-  else {
+  else if (kind === "poll") {
+    id = channel;
+    name = knownName ?? channel;
+  } else {
     const rows = z.object({ items: z.array(channelInfo).max(1) }).parse(
       await get("channels", {
         part: "snippet,contentDetails",
@@ -217,10 +262,12 @@ async function youtubeApi(
     )
       fail("upstream_error");
   }
+  if (kind === "watch") return watchChannel(id, name);
   const { result, videos } = await youtubeItems(
     get,
     "UU" + id.slice(2),
     resume?.page,
+    since,
   );
   const items = videos
     .filter((v) => v.snippet.channelId === id)
@@ -253,6 +300,7 @@ async function youtubeItems(
   get: GoogleApi,
   playlistId: string,
   pageToken?: string,
+  since?: number,
 ) {
   const result = playlist.parse(
     await get("playlistItems", {
@@ -267,11 +315,24 @@ async function youtubeItems(
     (result.nextPageToken === pageToken || result.items.length === 0)
   )
     fail("upstream_error");
-  const ids = result.items.flatMap((raw) => {
+  const entries = result.items.flatMap((raw) => {
     const parsed = entry.safeParse(raw);
-    return parsed.success ? [parsed.data.contentDetails.videoId] : [];
+    return parsed.success ? [parsed.data.contentDetails] : [];
   });
-  if (result.items.length && !ids.length) fail("upstream_error");
+  if (result.items.length && !entries.length) fail("upstream_error");
+  // The uploads playlist already includes publication times. Avoid fetching
+  // video details for old IDs. Missing dates still get a videos.list check.
+  const ids = entries.flatMap(({ videoId, videoPublishedAt }) => {
+    if (
+      since !== undefined &&
+      videoPublishedAt &&
+      Date.parse(videoPublishedAt) <= since
+    ) {
+      result.nextPageToken = undefined;
+      return [];
+    }
+    return [videoId];
+  });
   const found = new Map<string, z.infer<typeof publicVideo>>();
   const uniqueIds = [...new Set(ids)];
   if (ids.length) {
@@ -279,6 +340,12 @@ async function youtubeItems(
       await get("videos", {
         part: "snippet,status",
         id: uniqueIds.join(","),
+        ...(since !== undefined
+          ? {
+              fields:
+                "items(id,snippet(title,channelId,publishedAt),status(privacyStatus))",
+            }
+          : {}),
       }),
     );
     for (const raw of videos.items) {
@@ -352,20 +419,30 @@ export async function fetchChannelPage(
 ) {
   const parsed = sourceSchema.safeParse(input);
   if (!parsed.success) fail("invalid_channel");
-  const { platform, channel, cursor } = parsed.data;
+  const { platform, channel, cursor, kind, since } = parsed.data;
+  const cutoff = kind === "poll" && since ? Date.parse(since) : undefined;
   const read = makeReader(options.fetch ?? fetch);
   try {
-    if (platform === "bilibili") return await bilibili(read, channel, cursor);
+    if (platform === "bilibili") {
+      const page = await bilibili(read, parsed.data);
+      return cutoff === undefined ? page : recentPage(page, cutoff);
+    }
     const key = options.youtubeKey?.trim();
-    if (parsed.data.kind === "playlist") {
+    if (kind === "playlist") {
       if (!key) fail("youtube_key");
       return await youtubePlaylist(googleApi(read, key), channel, cursor);
     }
-    // Keep an in-progress job on its original pagination protocol.
-    if (cursor === null ? !key : cursor.startsWith("web:"))
+    // Preserve HTML pagination for explicit imports only. It has no absolute
+    // publication times, so it cannot prove an upload postdates a follow.
+    if (
+      kind !== "watch" &&
+      kind !== "poll" &&
+      (cursor === null ? !key : cursor.startsWith("web:"))
+    )
       return await fetchPublicUploads(read, channel, cursor);
     if (!key) fail("youtube_key");
-    return await youtubeApi(googleApi(read, key), channel, cursor);
+    const page = await youtubeApi(googleApi(read, key), parsed.data, cutoff);
+    return cutoff === undefined ? page : recentPage(page, cutoff);
   } catch (error) {
     if (error instanceof ChannelError) throw error;
     fail("upstream_error");

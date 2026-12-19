@@ -6,6 +6,9 @@ const claimSchema = sourceFields.extend({
   id: z.uuid(),
   lease: z.uuid(),
   cursor: z.string().max(8192).nullable(),
+  mode: z.enum(["watch", "poll", "import", "playlist"]).optional(),
+  since: z.iso.datetime({ offset: true }).nullish(),
+  name: z.string().nullish(),
 });
 const codeSchema = z.enum([
   "invalid_channel",
@@ -72,6 +75,8 @@ export async function runWorker(
     }
     const job = claimSchema.parse(claimed);
     const lease = { p_id: job.id, p_lease: job.lease };
+    // kind groups permissions, mode identifies the actual work for this lease.
+    const kind = job.mode ?? job.kind;
     let page;
     try {
       page = await readPage(
@@ -79,7 +84,10 @@ export async function runWorker(
           platform: job.platform,
           channel: job.channel,
           cursor: job.cursor,
-          ...(job.kind ? { kind: job.kind } : {}),
+          ...(kind ? { kind } : {}),
+          ...(kind === "poll"
+            ? { since: job.since ?? undefined, name: job.name || job.channel }
+            : {}),
         },
         { youtubeKey },
       );

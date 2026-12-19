@@ -93,6 +93,118 @@ test("Data API loads public videos only, in uploads order, with one videos reque
   }
 });
 
+const since = "2023-11-14T22:13:20.000000+00:00";
+const poll = { ...yt, channel: channelId, kind: "poll", name: owner, since };
+const datedPage = (...dates) => ({
+  items: dates.map((videoPublishedAt, n) => ({
+    contentDetails: { videoId: vid(n), videoPublishedAt },
+  })),
+  pageInfo: { totalResults: 6141 },
+  nextPageToken: "more",
+});
+const detail = (n, date) => ({
+  id: vid(n),
+  snippet: { title: "Video " + n, channelId, publishedAt: date },
+  status: { privacyStatus: "public" },
+});
+const key = { youtubeKey: "sandbox-key" };
+
+test("watch resolves the channel without requesting its uploads", async () => {
+  const api = mock({
+    items: [
+      {
+        id: channelId,
+        snippet: { title: owner },
+        contentDetails: {
+          relatedPlaylists: { uploads: "UU" + channelId.slice(2) },
+        },
+      },
+    ],
+  });
+  const page = await fetchChannelPage(
+    { ...yt, kind: "watch" },
+    { ...key, ...api },
+  );
+  assert.deepEqual(page, {
+    channelId,
+    name: owner,
+    total: null,
+    items: [],
+    next: null,
+    skipped: 0,
+  });
+  assert.deepEqual(
+    api.calls.map(({ url }) => url.pathname.split("/").at(-1)),
+    ["channels"],
+  );
+});
+
+test("a quiet poll only reads one uploads index and never requests details or history", async () => {
+  const api = mock(datedPage(since, "2020-01-01T00:00:00Z"));
+  const page = await fetchChannelPage(poll, { ...key, ...api });
+  assert.equal(page.next, null);
+  assert.deepEqual(page.items, []);
+  assert.equal(api.calls.length, 1);
+  const { url } = api.calls[0];
+  assert.ok(url.pathname.endsWith("/playlistItems"));
+  assert.equal(url.searchParams.get("playlistId"), "UU" + channelId.slice(2));
+  assert.equal(url.searchParams.get("part"), "contentDetails");
+});
+
+test("poll checks just candidate IDs, including after a reordered old row, and requires confirmed dates", async () => {
+  const date = "2023-11-14T22:13:21Z";
+  const api = mock(datedPage(since, date, undefined, date, date, date), {
+    items: [
+      detail(1, date),
+      detail(2, undefined),
+      detail(3, "2099-12-01T00:00:00Z"),
+      detail(4, "2023-11-14T22:13:20Z"),
+      { ...detail(5, date), status: { privacyStatus: "private" } },
+    ],
+  });
+  const page = await fetchChannelPage(poll, { ...key, ...api });
+  assert.equal(page.next, null);
+  assert.deepEqual(
+    page.items.map((v) => v.id),
+    [vid(1)],
+  );
+  assert.equal(api.calls.length, 2);
+  assert.equal(
+    api.calls[1].url.searchParams.get("id"),
+    [1, 2, 3, 4, 5].map(vid).join(","),
+  );
+});
+
+test("a burst of new uploads can continue, but an undated page cannot trigger an archive scan", async () => {
+  const date = "2023-11-14T22:13:21Z";
+  const api = mock(
+    datedPage(date),
+    { items: [detail(0, date)] },
+    { ...datedPage(undefined), nextPageToken: "older" },
+    { items: [detail(0, undefined)] },
+  );
+  const options = { ...key, ...api };
+  const first = await fetchChannelPage(poll, options);
+  assert.ok(first.next);
+  const second = await fetchChannelPage(
+    { ...poll, cursor: first.next },
+    options,
+  );
+  assert.equal(api.calls[2].url.searchParams.get("pageToken"), "more");
+  assert.equal(second.next, null);
+  assert.deepEqual(second.items, []);
+});
+
+test("poll cannot fall back to an import without a time boundary or the dated YouTube API", async () => {
+  const api = mock();
+  await assert.rejects(
+    fetchChannelPage({ ...poll, since: undefined }, { ...api, ...key }),
+    { code: "invalid_channel" },
+  );
+  await assert.rejects(fetchChannelPage(poll, api), { code: "youtube_key" });
+  assert.equal(api.calls.length, 0);
+});
+
 const playlistId = "PL12-3456789_abcd";
 const listSource = {
   platform: "youtube",
@@ -380,6 +492,30 @@ const biliRow = {
 const biliPage = (media_list, has_more = false, total_count = 4) => ({
   code: 0,
   data: { media_list, has_more, total_count },
+});
+test("Bilibili watch only resolves the creator and polling stops at the publication boundary", async () => {
+  const recent = {
+    ...biliRow,
+    id: 9,
+    bv_id: "BV17x411w7KD",
+    pubtime: 1700000001,
+  };
+  const api = mock(
+    biliPage([biliRow], true),
+    biliPage([recent, { ...biliRow, pubtime: undefined }, biliRow], true),
+  );
+  const watch = await fetchChannelPage({ ...bili, kind: "watch" }, api);
+  assert.equal(api.calls[0].url.searchParams.get("ps"), "1");
+  assert.equal(watch.name, owner);
+  assert.equal(watch.next, null);
+  assert.deepEqual(watch.items, []);
+  const result = await fetchChannelPage({ ...bili, kind: "poll", since }, api);
+  assert.equal(api.calls[1].url.searchParams.get("ps"), "20");
+  assert.deepEqual(
+    result.items.map((v) => v.id),
+    [recent.bv_id],
+  );
+  assert.equal(result.next, null);
 });
 test("Bilibili paginates by last media ID and excludes other authors, paid items and untrusted covers", async () => {
   const other = { ...biliRow, id: 123, upper: { name: "Other", mid: 7 } };

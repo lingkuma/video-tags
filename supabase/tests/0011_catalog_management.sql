@@ -1,4 +1,4 @@
--- Isolated database after 0001..0011. Includes scheduler / worker exercises.
+-- Isolated database after all migrations. Includes scheduler / worker exercises.
 begin;
 insert into auth.users(id) values
   ('aa110000-0000-4000-8000-000000000001'),
@@ -84,11 +84,11 @@ begin
   if (select count(*) from video_tags_private.channel_imports
       where status = 'cancelled' and lease is null and error = 'admin_required') <> 3
     or not exists (select 1 from video_tags_private.channel_imports where cursor_token = 'saved-page')
-    or exists (select 1 from video_tags_private.channel_imports where kind = 'poll')
-    then raise exception 'Unauthorized tasks active, progress deleted, or follow drove public ingestion'; end if;
+    or (select count(*) from video_tags_private.channel_imports where kind = 'poll') <> 2
+    then raise exception 'Unauthorized tasks active, progress deleted, or private checks missing'; end if;
 end $$;
 
--- An authorized full import allows followers to receive future updates.
+-- A prior import cannot sponsor a poll after the last follower leaves.
 insert into video_tags_private.channel_imports(user_id, kind, platform, channel, status, channel_id)
   values ('aa110000-0000-4000-8000-000000000001', 'import', 'bilibili', '18001102', 'completed',
           'cc110000-0000-4000-8000-000000000002');
@@ -97,12 +97,17 @@ do $$
 declare
   job jsonb := public.claim_channel_import();
 begin
-  if job->>'channel' is distinct from '18001102' then raise exception 'Authorized poll not scheduled'; end if;
+  if job->>'mode' is distinct from 'poll' then raise exception 'Private poll not scheduled'; end if;
   update public.profiles set is_admin = false where id = 'aa110000-0000-4000-8000-000000000001';
+  perform public.follow_channel('cc110000-0000-4000-8000-000000000001',false);
+  perform public.follow_channel('cc110000-0000-4000-8000-000000000002',false);
   if public.finish_channel_page((job->>'id')::uuid, (job->>'lease')::uuid, '{}')
-    then raise exception 'Revoked poll accepted a page'; end if;
+    then raise exception 'Unfollowed poll accepted a page'; end if;
+  perform video_tags_private.cancel_unmanaged_imports();
   if exists (select 1 from video_tags_private.channel_imports where kind = 'poll' and status <> 'cancelled')
-    then raise exception 'Queued poll outlived admin permission'; end if;
+    then raise exception 'Queued poll outlived last follower'; end if;
+  perform public.follow_channel('cc110000-0000-4000-8000-000000000001',true);
+  perform public.follow_channel('cc110000-0000-4000-8000-000000000002',true);
   update public.profiles set is_admin = true where id = 'aa110000-0000-4000-8000-000000000001';
   update video_tags_private.channel_imports set claimed_at = null;
 end $$;

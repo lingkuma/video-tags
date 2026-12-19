@@ -54,6 +54,38 @@ test("worker reads and commits exactly one page using its claim", async () => {
   ]);
   assert.equal(calls.length, 2);
 });
+test("channel permission claims retain the precise follow mode and only use the database cutoff", async () => {
+  const since = "2026-12-18T12:14:00.345231+00:00";
+  for (const mode of ["watch", "poll", "import"]) {
+    const result = await runWorker(
+      request(),
+      async (method) =>
+        method === "take_channel_ticket"
+          ? {
+              ...claim,
+              kind: "channel",
+              cursor: null,
+              mode,
+              since,
+              name: "artist",
+            }
+          : true,
+      undefined,
+      async (source) => {
+        assert.deepEqual(source, {
+          kind: mode,
+          platform: "bilibili",
+          channel: "42",
+          cursor: null,
+          ...(mode === "poll" ? { name: "artist", since } : {}),
+        });
+        return { items: [], next: null };
+      },
+    );
+    assert.deepEqual(await result.json(), { status: "processed" });
+  }
+});
+
 test("playlist claims keep their source kind and use the same lease for result submission", async () => {
   const source = {
     platform: "youtube",

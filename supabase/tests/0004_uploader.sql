@@ -78,7 +78,8 @@ begin
   if entry.mine is not false or entry.uploader is null
     or to_jsonb(entry)::text ~ 'd0040000-|@'
     or coalesce(to_jsonb(entry)->'tag_details', '[]'::jsonb) <> '[]'::jsonb
-    or to_jsonb(entry) - array['work_id','title','creator','tags','mine','uploader','image','tag_details'] <> '{}'::jsonb then
+    or coalesce(to_jsonb(entry)->>'note','') <> ''
+    or to_jsonb(entry) - array['work_id','title','creator','tags','mine','uploader','image','tag_details','note'] <> '{}'::jsonb then
     raise exception 'Anonymous view missing attribution or revealing identity';
   end if;
   if exists (
