@@ -5,6 +5,8 @@
 
 .panel p {
   margin: 4px 0 10px;
+  color: #66675e;
+  font-size: 13px;
 }
 
 .panel .video {
@@ -31,6 +33,87 @@
 
 .form button {
   min-height: 44px;
+}
+
+.form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  font-size: 16px;
+}
+
+.overview {
+  max-width: 800px;
+  margin-top: 16px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #66675e;
+  font-size: 13px;
+}
+
+.toolbar button {
+  min-width: 48px;
+  min-height: 44px;
+  color: #90452e;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.overview .lists:not(:empty) {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0 8px;
+}
+
+.overview .row:first-child {
+  border-top: 0;
+}
+
+.overview .link {
+  padding: 9px 6px;
+}
+
+.overview .info {
+  font-size: 15px;
+}
+
+.arrow {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: clamp(64px, 21vw, 112px);
+  aspect-ratio: 16 / 10;
+  border-radius: 8px;
+  color: #995639;
+  background: var(--soft-accent);
+  box-shadow:
+    0 -5px 0 -2px var(--surface),
+    0 -7px 0 -2px #d9d6ca;
+}
+
+.cover img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
 }
 
 .row,
@@ -115,6 +198,10 @@
 }
 
 @media (max-width: 420px) {
+  .overview .link {
+    gap: 9px;
+    padding-inline: 2px;
+  }
   .editor .form {
     flex-wrap: wrap;
     justify-content: flex-end;

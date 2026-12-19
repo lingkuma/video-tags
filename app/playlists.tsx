@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { ChevronRight, ListMusic, Pencil, Plus, Trash2 } from "lucide-react";
 import { MAX_PLAYLISTS, type Library } from "@/lib/demo-library";
 import { updatePlaylist, type PlaylistAction } from "@/lib/playlists";
 import { playlistMessages as m } from "@/messages/playlists";
+import { coverFor } from "./details";
 import s from "./playlists.module.css";
 
 type Props = {
@@ -23,12 +24,14 @@ export function PlaylistPanel({
   disabled,
 }: Props) {
   const lists = library.playlists ?? [];
+  const [managing, setManaging] = useState(false);
   const [editing, setEditing] = useState<{
     id: string;
     type: "rename" | "delete";
   }>();
   const [error, setError] = useState<string>();
-  const video = videoId && library.videos.find(({ id }) => id === videoId);
+  const videos = new Map(library.videos.map((item) => [item.id, item]));
+  const video = videoId && videos.get(videoId);
 
   function edit(next?: typeof editing) {
     setError(undefined);
@@ -43,6 +46,8 @@ export function PlaylistPanel({
       return false;
     }
     if (library !== result.library) onChange(result.library);
+    if (action.type === "delete" && !result.library.playlists?.length)
+      setManaging(false);
     edit();
     return true;
   }
@@ -63,7 +68,7 @@ export function PlaylistPanel({
   }
 
   return (
-    <div className={s.panel}>
+    <div className={videoId ? s.panel : `${s.panel} ${s.overview}`}>
       {video && <p className={s.video}>{video.title}</p>}
       {videoId && <p>{m.multiple}</p>}
       {lists.length < MAX_PLAYLISTS ? (
@@ -78,6 +83,7 @@ export function PlaylistPanel({
             onFocus={() => edit()}
           />
           <button className="primary" disabled={disabled} type="submit">
+            {!videoId && <Plus aria-hidden="true" />}
             {videoId ? m.createWithVideo : m.create}
           </button>
         </form>
@@ -85,9 +91,32 @@ export function PlaylistPanel({
         <p>{m.limit}</p>
       )}
       {!editing && error && <p role="alert">{error}</p>}
-      {!lists.length && !videoId && <p>{m.empty}</p>}
+      {!videoId &&
+        (lists.length ? (
+          <div className={s.toolbar}>
+            <span>{m.total(lists.length)}</span>
+            <button
+              type="button"
+              disabled={disabled && !managing}
+              onClick={() => {
+                edit();
+                setManaging(!managing);
+              }}
+            >
+              {managing ? m.done : m.manage}
+            </button>
+          </div>
+        ) : (
+          <div className="empty">
+            <ListMusic aria-hidden="true" />
+            <h2>{m.empty}</h2>
+            <p>{m.hint}</p>
+          </div>
+        ))}
       <ul className={s.lists}>
         {lists.map(({ id, name, videoIds }) => {
+          const first = videos.get(videoIds[0]);
+          const image = first && coverFor(first);
           const info = (
             <span className={s.info}>
               <span>{name}</span>
@@ -125,6 +154,7 @@ export function PlaylistPanel({
                       onSubmit={(event) => save(event, id)}
                     >
                       <input
+                        autoFocus
                         aria-label={m.name}
                         name="name"
                         defaultValue={name}
@@ -180,28 +210,57 @@ export function PlaylistPanel({
                     aria-current={activeId === id ? "true" : undefined}
                     onClick={() => onOpen(id)}
                   >
+                    <span className={s.cover} aria-hidden="true">
+                      <ListMusic size={22} />
+                      {image && (
+                        // Keep remote thumbnails on the provider, like the library grid.
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          key={image}
+                          src={image}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={(event) => {
+                            event.currentTarget.hidden = true;
+                          }}
+                        />
+                      )}
+                    </span>
                     {info}
+                    {!managing && (
+                      <ChevronRight
+                        className={s.arrow}
+                        size={18}
+                        aria-hidden="true"
+                      />
+                    )}
                   </button>
-                  <button
-                    type="button"
-                    className={s.icon}
-                    aria-label={m.rename(name)}
-                    title={m.rename(name)}
-                    disabled={disabled}
-                    onClick={() => edit({ id, type: "rename" })}
-                  >
-                    <Pencil size={16} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className={s.icon}
-                    aria-label={m.remove(name)}
-                    title={m.remove(name)}
-                    disabled={disabled}
-                    onClick={() => edit({ id, type: "delete" })}
-                  >
-                    <Trash2 size={16} aria-hidden="true" />
-                  </button>
+                  {managing && (
+                    <>
+                      <button
+                        type="button"
+                        className={s.icon}
+                        aria-label={m.rename(name)}
+                        title={m.rename(name)}
+                        disabled={disabled}
+                        onClick={() => edit({ id, type: "rename" })}
+                      >
+                        <Pencil size={16} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className={s.icon}
+                        aria-label={m.remove(name)}
+                        title={m.remove(name)}
+                        disabled={disabled}
+                        onClick={() => edit({ id, type: "delete" })}
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                      </button>
+                    </>
+                  )}
                 </>
               )}
             </li>
