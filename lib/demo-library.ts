@@ -13,6 +13,8 @@ export type DemoVideo = {
   tags: string[];
   image: string;
   watchUrl?: string;
+  note?: string;
+  privateReview?: string;
 };
 
 const cover = (number: number) => `/covers/${number}.webp`;
@@ -171,6 +173,16 @@ export function addTag(current: string[], text: string, existing: string[]) {
   return [...new Set([...current, name])];
 }
 
+// Match PostgreSQL char_length, including for emoji outside the BMP.
+export const noteSchema = z
+  .string()
+  .trim()
+  .refine((s) => [...s].length <= 500);
+export const reviewSchema = z
+  .string()
+  .trim()
+  .refine((s) => [...s].length <= 2000);
+
 export const storedVideoSchema = z
   .object({
     id: z.string().min(1).max(120),
@@ -182,6 +194,8 @@ export const storedVideoSchema = z
     image: z.string().max(200),
     watchUrl: z.string().optional(),
     externalId: z.string().max(30).optional(),
+    note: noteSchema.optional(),
+    privateReview: reviewSchema.optional(),
   })
   .refine((item) => {
     const sample = demoVideos.find((video) => video.id === item.id);

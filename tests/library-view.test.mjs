@@ -68,6 +68,35 @@ test("private titles and tags survive a public collision without appearing in th
   assert.deepEqual(privateSnapshot(old, view).videos, old.videos);
   assert.equal(libraryView(old, samples).publicVideos.length, 6);
 });
+test("private feedback survives metadata edits and reloads without replacing a public note", () => {
+  const copy = { ...video, note: "  My note  ", privateReview: "Read later" };
+  const added = savePrivateVideo(initialLibrary, copy, "add");
+  const edited = savePrivateVideo(added, { ...video, title: "Edited" }, "edit");
+  const stored = librarySchema.parse(JSON.parse(JSON.stringify(edited)));
+  const published = { ...record, video: { ...video, note: "Everyone" } };
+  const { publicVideos, privateVideos, view } = libraryView(stored, [
+    published,
+  ]);
+  assert.equal(publicVideos[0].note, "Everyone");
+  assert.equal(publicVideos[0].privateReview, undefined);
+  assert.equal(privateVideos[0].note, "My note");
+  assert.equal(privateVideos[0].privateReview, "Read later");
+  const snapshot = privateSnapshot(stored, view);
+  const cleared = savePrivateVideo(
+    snapshot,
+    { ...privateVideos[0], privateReview: "" },
+    "edit",
+  );
+  assert.equal(cleared.videos[0].privateReview, undefined);
+  assert.equal(cleared.videos[0].note, "My note");
+  const saved = privateSnapshot(initialLibrary, {
+    ...view,
+    savedIds: [video.id],
+  });
+  assert.equal(saved.videos[0].note, undefined);
+  assert.equal(published.video.note, "Everyone");
+});
+
 test("adding to a fresh library keeps the link private and drops unused demos", () => {
   const saved = savePrivateVideo(initialLibrary, video, "add");
   assert.deepEqual(saved.savedIds, initialLibrary.savedIds);

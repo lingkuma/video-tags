@@ -60,7 +60,11 @@ export function privateSnapshot(personal: Library, next: Library): Library {
   const catalogRefs: string[] = [];
   for (const video of next.videos) {
     if (!needed.has(video.id) || keep.has(video.id)) continue;
-    keep.set(video.id, video);
+    // Bookmarks resolve their public note from the live catalogue.
+    const reference = { ...video };
+    delete reference.note;
+    delete reference.privateReview;
+    keep.set(video.id, reference);
     catalogRefs.push(video.id);
   }
   return { ...next, videos: [...keep.values()], catalogRefs };
@@ -80,9 +84,14 @@ export function savePrivateVideo(
   // Compact unused placeholders before applying the snapshot limit. An
   // existing public bookmark becomes a private copy in the same slot.
   const snapshot = privateSnapshot(personal, personal);
+  // The metadata editor omits feedback. A supplied empty field clears it.
+  const previous = exists && snapshot.videos.find((v) => v.id === work.id);
+  const saved = previous ? { ...previous, ...work } : work;
+  if (!saved.note) delete saved.note;
+  if (!saved.privateReview) delete saved.privateReview;
   const videos = exists
-    ? snapshot.videos.map((v) => (v.id === work.id ? work : v))
-    : [work, ...snapshot.videos.filter((v) => v.id !== work.id)];
+    ? snapshot.videos.map((v) => (v.id === work.id ? saved : v))
+    : [saved, ...snapshot.videos.filter((v) => v.id !== work.id)];
   const result = librarySchema.safeParse({
     ...snapshot,
     videos,

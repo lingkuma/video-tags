@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
   demoVideos,
+  noteSchema,
   storedVideoSchema,
   tagSchema,
   type DemoVideo,
@@ -25,7 +26,7 @@ export type CatalogItem = {
 // thousand-work catalog doesn't need a dozen round trips to enable filters.
 const PREVIEW_SIZE = 100;
 const PAGE_SIZE = 500;
-const workIdSchema = z
+export const workIdSchema = z
   .string()
   .regex(
     /^(?:demo-[1-6]|youtube-[A-Za-z0-9_-]{11}|bilibili-BV[A-Za-z0-9]{10})$/,
@@ -46,6 +47,7 @@ const rowsSchema = z
       tag_details: z.array(tagDetailSchema).max(20).optional(),
       mine: z.boolean(),
       uploader: nicknameSchema.optional(),
+      note: noteSchema.nullish(),
       image: z.string().max(200).optional(),
     }),
   )
@@ -54,9 +56,10 @@ const rowsSchema = z
 function toCatalogItem(row: z.infer<typeof rowsSchema>[number]): CatalogItem {
   const id = row.work_id;
   const sample = demoVideos.find((video) => video.id === id);
+  const feedback = row.note ? { note: row.note } : {};
   if (sample)
     return {
-      video: storedVideoSchema.parse(sample),
+      video: storedVideoSchema.parse({ ...sample, ...feedback }),
       mine: false,
       uploader: null,
     };
@@ -73,6 +76,7 @@ function toCatalogItem(row: z.infer<typeof rowsSchema>[number]): CatalogItem {
     externalId,
     watchUrl,
     title: row.title,
+    ...feedback,
     creator: row.creator,
     tags: row.tags,
     duration: "",

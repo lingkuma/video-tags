@@ -3,6 +3,11 @@ import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
 import { demoVideos, parseVideoUrl } from "../lib/demo-library.ts";
 import {
+  listWorkReviews,
+  setWorkNote,
+  setWorkReview,
+} from "../lib/supabase/feedback.ts";
+import {
   getCatalogProfile,
   loadCatalog,
   publishWork,
@@ -114,6 +119,72 @@ test("loads all 1,361 works for management in four calls with a small initial pr
   assert.equal(items.at(-1).video.id, "youtube-00000001360");
 });
 
+test("catalogue maps only global notes, including for samples and older rows", async () => {
+  const client = mockRpc(() =>
+    Response.json([
+      { ...row, note: "  重点在第二段  ", privateReview: "private" },
+      { ...row, work_id: "demo-1", note: "demo" },
+      { ...row, work_id: "demo-2", note: "  " },
+    ]),
+  );
+  const [item, sample, blank] = await loadCatalog(client);
+  assert.deepEqual(item.video, { ...work, note: "重点在第二段" });
+  assert.equal(sample.video.note, "demo");
+  assert.equal(blank.video.note, undefined);
+});
+
+test("reviews accept only public entries and the viewer's own private text", async () => {
+  const other = {
+    body: "Good",
+    visibility: "public",
+    author: "Star",
+    mine: false,
+    updatedAt: "2026-12-19T02:36:28.123456+00:00",
+  };
+  const mine = { ...other, mine: true, author: "Sky", visibility: "private" };
+  const read = (rows) =>
+    listWorkReviews(
+      work.id,
+      mockRpc((name, params) => {
+        assert.equal(name, "list_work_reviews");
+        assert.deepEqual(params, { p_work_id: work.id });
+        return Response.json(rows);
+      }),
+    );
+  assert.deepEqual(await read([{ ...other, user_id: "hidden" }, mine]), [
+    other,
+    mine,
+  ]);
+  await assert.rejects(read([{ ...mine, mine: false }]), { name: "ZodError" });
+});
+
+test("feedback edits and deletions target independent scopes and never send user IDs", async () => {
+  const calls = [];
+  const client = mockRpc((name, args) => {
+    calls.push([name, args]);
+    return new Response(null, { status: 204 });
+  });
+  await setWorkNote(work.id, "  New  ", client);
+  await setWorkReview(work.id, "private", "Mine", client);
+  await setWorkReview(work.id, "public", " ", client);
+  await assert.rejects(setWorkReview(work.id, "all", "Mine", client));
+  await assert.rejects(
+    setWorkReview(work.id, "public", "a".repeat(2001), client),
+  );
+  await assert.rejects(setWorkNote(work.id, "a".repeat(501), client));
+  assert.deepEqual(calls, [
+    ["set_work_note", { p_work_id: work.id, p_note: "New" }],
+    [
+      "set_work_review",
+      { p_work_id: work.id, p_visibility: "private", p_body: "Mine" },
+    ],
+    [
+      "set_work_review",
+      { p_work_id: work.id, p_visibility: "public", p_body: "" },
+    ],
+  ]);
+});
+
 test("keeps public tag counts and viewer attribution out of stored videos", async () => {
   const detail = { name: "雨声", count: 3, mine: true };
   const tagged = { ...row, tag_details: [{ ...detail, user_id: "ignored" }] };
@@ -222,7 +293,13 @@ test("publishes only validated metadata, preserving the duplicate response", asy
       return Response.json(inserted);
     });
     assert.equal(
-      await publishWork(client, { ...work, admin: true, uploader: "ignored" }),
+      await publishWork(client, {
+        ...work,
+        admin: true,
+        uploader: "ignored",
+        note: "personal",
+        privateReview: "never publish",
+      }),
       inserted,
     );
   }
@@ -270,6 +347,9 @@ test("preserves Supabase error codes for UI recovery", async () => {
     [(client) => publishWork(client, work), "PT429", 429],
     [(client) => removeWork(client, work.id), "42501", 403],
     [(client) => setWorkTag(client, work.id, "雨声", true), "PT410", 410],
+    [(client) => setWorkNote(work.id, "denied", client), "42501", 403],
+    [(client) => setWorkReview(work.id, "private", "", client), "PT410", 410],
+    [(client) => listWorkReviews(work.id, client), "PT410", 410],
   ]) {
     const client = mockRpc(() =>
       Response.json({ message: "Rejected", code }, { status }),
