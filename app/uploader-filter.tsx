@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Search, UserRound, UsersRound, X } from "lucide-react";
 import { uploaderMessages as m } from "@/messages/uploader";
+import { messages } from "@/messages/zh-CN";
 import s from "./uploader-filter.module.css";
 
 type Props = {
@@ -12,28 +13,25 @@ type Props = {
 };
 
 export function UploaderFilter({ names, selected, onChange, onMine }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [container, setContainer] = useState<HTMLElement | null>(null);
   const [draft, setDraft] = useState<string[]>([]);
   const [search, setSearch] = useState("");
-
-  useEffect(() => {
-    if (open) dialog.current?.showModal();
-  }, [open]);
 
   function show() {
     setDraft([...new Set(selected)]);
     setSearch("");
-    setOpen(true);
+    setContainer(document.getElementById("uploader-options"));
   }
 
   function close() {
-    dialog.current?.close();
+    setContainer(null);
+    trigger.current?.focus();
   }
 
   const query = search.trim().toLowerCase();
-  const matches = open
+  const matches = container
     ? [...new Set([...selected, ...names])].filter((name) =>
         name.toLowerCase().includes(query),
       )
@@ -43,33 +41,41 @@ export function UploaderFilter({ names, selected, onChange, onMine }: Props) {
   return (
     <>
       <button
+        ref={trigger}
         type="button"
         className={s.trigger}
         data-active={selected.length > 0}
-        aria-haspopup="dialog"
+        aria-expanded={!!container}
         aria-label={
           selected.length
             ? `${m.title}，${m.selected(selected.length)}`
             : m.title
         }
-        aria-controls={open ? id : undefined}
-        onClick={show}
+        aria-controls={container ? id : undefined}
+        onClick={container ? close : show}
+        onKeyDown={(event) => {
+          if (container && event.key === "Escape") close();
+        }}
       >
         <UsersRound size={16} aria-hidden="true" />
         {m.trigger}
         {selected.length > 0 && <span>{selected.length}</span>}
       </button>
 
-      {open &&
+      {container &&
         createPortal(
-          <dialog
-            ref={dialog}
+          <section
             id={id}
             className={s.panel}
             aria-labelledby={`${id}-title`}
-            onClose={() => setOpen(false)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                close();
+              }
+            }}
           >
-            <div className="dialog-head">
+            <div className={s.heading}>
               <h2 id={`${id}-title`}>{m.title}</h2>
               <button type="button" aria-label={m.close} onClick={close}>
                 <X size={18} aria-hidden="true" />
@@ -123,6 +129,9 @@ export function UploaderFilter({ names, selected, onChange, onMine }: Props) {
             </div>
             <div className={s.actions}>
               <span role="status">{m.selected(draft.length)}</span>
+              <button type="button" className="secondary" onClick={close}>
+                {messages.cancel}
+              </button>
               <button
                 type="button"
                 className="secondary"
@@ -142,8 +151,8 @@ export function UploaderFilter({ names, selected, onChange, onMine }: Props) {
                 {m.apply}
               </button>
             </div>
-          </dialog>,
-          document.body,
+          </section>,
+          container,
         )}
     </>
   );

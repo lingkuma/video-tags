@@ -17,6 +17,11 @@ button.trigger {
 button.trigger:hover {
   background: #efeee8;
 }
+button.trigger[aria-expanded="true"] {
+  border-color: #e9d1c2;
+  background: var(--soft-accent);
+  color: #714a37;
+}
 button.trigger[data-active="true"] {
   background: #373930;
   color: white;
@@ -26,7 +31,30 @@ button.trigger[data-active="true"] {
   font-variant-numeric: tabular-nums;
 }
 .panel {
-  width: min(430px, calc(100% - 28px));
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 6px 16px 14px;
+  background: var(--surface);
+}
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.heading h2 {
+  font-size: 15px;
+  font-weight: 650;
+}
+.heading button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  cursor: pointer;
+  color: #66675e;
 }
 .search {
   display: block;
@@ -41,7 +69,12 @@ button.trigger[data-active="true"] {
   pointer-events: none;
 }
 .search input {
-  padding-left: 38px;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0 12px 0 38px;
+  font-size: 16px;
 }
 .mine {
   display: flex;
@@ -56,6 +89,7 @@ button.trigger[data-active="true"] {
 }
 .list {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
   gap: 2px;
   margin-block: 6px 12px;
   max-height: min(40dvh, 340px);
@@ -89,8 +123,11 @@ button.trigger[data-active="true"] {
   cursor: pointer;
 }
 .list p {
+  grid-column: 1 / -1;
   padding-block: 12px;
   text-align: center;
+  color: #66675e;
+  font-size: 14px;
 }
 .actions {
   display: flex;
@@ -109,6 +146,16 @@ button.trigger[data-active="true"] {
   min-height: 44px;
 }
 @media (max-width: 420px) {
+  .panel {
+    padding-inline: 12px;
+  }
+  .actions {
+    justify-content: flex-end;
+  }
+  .actions button {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
   button.trigger {
     padding-inline: 7px;
     font-size: 12px;
