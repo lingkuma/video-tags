@@ -1,0 +1,110 @@
+.feedback {
+  min-width: 0;
+  margin-top: 16px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.entry,
+.review {
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+.heading,
+.actions,
+.edit,
+.byline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.heading {
+  min-height: 34px;
+}
+.heading h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.heading svg,
+.feedback .edit {
+  color: #84513c;
+}
+.feedback button {
+  min-height: 38px;
+  padding-inline: 7px;
+  font-size: 13px;
+}
+.feedback button:enabled {
+  cursor: pointer;
+}
+.feedback .edit {
+  margin-left: auto;
+}
+.feedback .edit:hover,
+.feedback button[type="button"]:hover {
+  text-decoration: underline;
+}
+.heading span,
+.hint,
+.byline,
+.actions span,
+.feedback label,
+.feedback p[role] {
+  color: #68695f;
+  font-size: 13px;
+}
+.heading span {
+  font-size: 12px;
+}
+.feedback textarea {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid #cac9c1;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 8px;
+  resize: vertical;
+  font-size: 16px;
+  line-height: 1.55;
+}
+.feedback textarea:focus {
+  outline: 2px solid var(--accent);
+}
+.feedback .remove,
+.feedback p[role="alert"] {
+  color: #94381d;
+}
+.actions {
+  justify-content: flex-end;
+}
+.actions span {
+  margin-right: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.byline {
+  justify-content: space-between;
+}
+.text {
+  white-space: pre-wrap;
+  line-height: 1.7;
+  margin-top: 5px;
+}
+.text strong {
+  color: #84513c;
+  margin-right: 8px;
+  font-size: 13px;
+}
+.hint + .hint {
+  margin-top: 6px;
+}
+@media (max-width: 700px) {
+  .feedback button {
+    min-height: 44px;
+  }
+  .entry {
+    padding-block: 6px;
+  }
+}
