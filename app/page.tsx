@@ -40,18 +40,16 @@ import {
   type Platform,
 } from "@/lib/demo-library";
 import { messages as m } from "@/messages/zh-CN";
+import { importMessages } from "@/messages/imports";
+import { type ImportKind } from "@/lib/import-access";
+import { ImportAccess } from "./import-access";
 
 import { Account } from "./account";
 import { useTelegramBinding } from "./telegram-route";
 import { useAccountLibrary } from "./use-account-library";
 import { Editor } from "./editor";
 import { DensitySwitch } from "./density";
-import {
-  AddMode,
-  ChannelImport,
-  QueueStatus,
-  useImports,
-} from "./channel-import";
+import { AddMode, QueueStatus, useImports } from "./channel-import";
 import { FollowedChannels } from "./followed-channels";
 import { useChannelFeed } from "./use-channel-feed";
 import { summarizeFeed } from "@/lib/channel-feed";
@@ -186,7 +184,8 @@ function LibraryView({
     void refreshCatalog();
     void refreshFeed();
   }, [refreshCatalog, refreshFeed]);
-  const queue = useImports(admin, refreshImports);
+  const queue = useImports(!!user && !store.recovery, refreshImports);
+  const [importKind, setImportKind] = useState<ImportKind>("channel");
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState("");
   const [publishError, setPublishError] = useState("");
@@ -380,9 +379,13 @@ function LibraryView({
       ?.click();
   }
 
+  function openImport(kind: ImportKind) {
+    setImportKind(kind);
+    show("imports");
+  }
+
   function show(kind: Panel, video?: DemoVideo) {
     if (kind === "imports") {
-      if (!admin) return;
       void queue.reload();
     }
     if ((kind === "add" || kind === "edit") && !editable) return;
@@ -599,20 +602,22 @@ function LibraryView({
             {m.playlists}
             <small>{playlists.length}</small>
           </button>
+          <button onClick={() => openImport("channel")}>
+            <CloudDownload />
+            {importMessages.channel}
+          </button>
+          <button onClick={() => openImport("playlist")}>
+            <ListPlus />
+            {importMessages.playlist}
+          </button>
           {admin && (
-            <>
-              <button onClick={() => show("imports")}>
-                <CloudDownload />
-                {m.imports}
-              </button>
-              <button
-                aria-current={managing ? "page" : undefined}
-                onClick={() => navigate("manage")}
-              >
-                <ShieldCheck />
-                {m.manage}
-              </button>
-            </>
+            <button
+              aria-current={managing ? "page" : undefined}
+              onClick={() => navigate("manage")}
+            >
+              <ShieldCheck />
+              {m.manage}
+            </button>
           )}
           <button
             aria-current={author ? "page" : undefined}
@@ -682,17 +687,15 @@ function LibraryView({
             onRecovered={store.finishRecovery}
             busy={store.busy || submitting}
           />
-          {admin && (
-            <button
-              className={hub.importButton}
-              onClick={() => show("imports")}
-              title={m.imports}
-              aria-label={m.imports}
-            >
-              <CloudDownload size={16} />
-              <span>{m.imports}</span>
-            </button>
-          )}
+          <button
+            className={hub.importButton}
+            onClick={() => show("imports")}
+            title={m.imports}
+            aria-label={m.imports}
+          >
+            <CloudDownload size={16} />
+            <span>{m.imports}</span>
+          </button>
           <button
             className="primary"
             disabled={!editable}
@@ -703,7 +706,7 @@ function LibraryView({
           </button>
         </header>
 
-        {admin && <QueueStatus queue={queue} onOpen={() => show("imports")} />}
+        <QueueStatus queue={queue} onOpen={openImport} />
         {catalog.error ? (
           <p role="alert" className="storage-warning">
             {m.catalogError}{" "}
@@ -939,7 +942,7 @@ function LibraryView({
                   setSelectedChannel(key);
                   clearFilters();
                 }}
-                onImport={admin ? () => show("imports") : undefined}
+                onImport={() => openImport("channel")}
                 signedIn={!!user}
                 signIn={signIn}
               />
@@ -1287,17 +1290,15 @@ function LibraryView({
       >
         <div className="dialog-head">
           <h2 id="panel-title">
-            {panel === "imports" && !admin
-              ? m.denied
-              : panel === "playlists" && editing
-                ? m.addPlaylist
-                : panel === "index"
-                  ? m.index
-                  : panel === "help"
-                    ? user
-                      ? m.cloudHelp
-                      : m.localHelp
-                    : m[panel]}
+            {panel === "playlists" && editing
+              ? m.addPlaylist
+              : panel === "index"
+                ? m.index
+                : panel === "help"
+                  ? user
+                    ? m.cloudHelp
+                    : m.localHelp
+                  : m[panel]}
           </h2>
           <button
             disabled={submitting}
@@ -1308,24 +1309,40 @@ function LibraryView({
             <X />
           </button>
         </div>
-        {admin && (panel === "add" || panel === "imports") && (
+        {(panel === "add" || panel === "imports") && (
           <AddMode
-            bulk={panel === "imports"}
-            onChange={() => show(panel === "add" ? "imports" : "add")}
+            mode={panel === "imports" ? importKind : "single"}
+            editable={editable}
+            onChange={(mode) =>
+              mode === "single" ? show("add") : openImport(mode)
+            }
           />
         )}
         {panel === "imports" ? (
-          admin && (
-            <ChannelImport
-              queue={queue}
-              following={following}
-              onFollow={(channel) => feed.follow(channel, true)}
-              onView={(name) => {
-                navigate("library");
-                setQuery(name);
-              }}
-            />
-          )
+          <ImportAccess
+            key={importKind}
+            owner={user?.id}
+            admin={admin}
+            signIn={signIn}
+            kind={importKind}
+            saveProps={{
+              editable,
+              personal: store.data,
+              view: data,
+              refreshCatalog,
+              onSave: (snapshot, listId) => {
+                store.update(snapshot);
+                navigate("playlist", listId);
+              },
+            }}
+            queue={queue}
+            following={following}
+            onFollow={(channel) => feed.follow(channel, true)}
+            onView={(name) => {
+              navigate("library");
+              setQuery(name);
+            }}
+          />
         ) : panel === "help" ? (
           <>
             <div className={`more-links ${hub.moreLinks}`}>
@@ -1334,17 +1351,19 @@ function LibraryView({
                 {m.updates}
                 {unread > 0 && <b className={hub.notice}>{unread}</b>}
               </button>
+              <button onClick={() => openImport("channel")}>
+                <CloudDownload size={18} />
+                {importMessages.channel}
+              </button>
+              <button onClick={() => openImport("playlist")}>
+                <ListPlus size={18} />
+                {importMessages.playlist}
+              </button>
               {admin && (
-                <>
-                  <button onClick={() => show("imports")}>
-                    <CloudDownload size={18} />
-                    {m.imports}
-                  </button>
-                  <button onClick={() => navigate("manage")}>
-                    <ShieldCheck size={18} />
-                    {m.manage}
-                  </button>
-                </>
+                <button onClick={() => navigate("manage")}>
+                  <ShieldCheck size={18} />
+                  {m.manage}
+                </button>
               )}
               <button onClick={() => show("authors")}>
                 <UserRound size={18} />

@@ -4,44 +4,63 @@ import {
   BellPlus,
   Check,
   CloudDownload,
+  ListPlus,
   RefreshCw,
   Video,
 } from "lucide-react";
 import {
   parseChannel,
+  parsePlaylist,
+  startPlaylistImport,
   startImport,
   controlImport,
   listImports,
   isPending,
   type ChannelJob,
 } from "@/lib/channel-import";
+import type { ImportKind } from "@/lib/import-access";
+import { SaveImportedPlaylist, type SaveProps } from "./save-imported-playlist";
 import { getSupabase } from "@/lib/supabase/browser";
 import { importMessages as m } from "@/messages/imports";
 import { messages } from "@/messages/zh-CN";
 import styles from "./channel-import.module.css";
 
 export function AddMode({
-  bulk,
+  mode,
+  editable,
   onChange,
 }: {
-  bulk: boolean;
-  onChange: () => void;
+  mode: "single" | ImportKind;
+  editable: boolean;
+  onChange: (mode: "single" | ImportKind) => void;
 }) {
   return (
     <div className={styles.tabs}>
-      <button aria-pressed={!bulk} onClick={bulk ? onChange : undefined}>
-        <Video size={16} />
-        {m.single}
-      </button>
-      <button aria-pressed={bulk} onClick={bulk ? undefined : onChange}>
-        <CloudDownload size={16} />
-        {m.title}
-      </button>
+      {(["single", "channel", "playlist"] as const).map((tab) => {
+        const Icon = {
+          single: Video,
+          channel: CloudDownload,
+          playlist: ListPlus,
+        }[tab];
+        return (
+          <button
+            key={tab}
+            disabled={tab === "single" && !editable}
+            aria-pressed={mode === tab}
+            onClick={() => {
+              if (mode !== tab) onChange(tab);
+            }}
+          >
+            <Icon size={16} />
+            {m[tab]}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-export function useImports(admin: boolean, onProgress: () => void) {
+export function useImports(enabled: boolean, onProgress: () => void) {
   const [jobs, setJobs] = useState<ChannelJob[]>([]);
   const [failed, setFailed] = useState(false);
   const seq = useRef(0);
@@ -50,7 +69,7 @@ export function useImports(admin: boolean, onProgress: () => void) {
     seq.current++;
   }, []);
   const reload = useCallback(async () => {
-    if (!admin) return;
+    if (!enabled) return;
     const client = getSupabase();
     if (!client) return;
     const token = ++seq.current;
@@ -63,7 +82,7 @@ export function useImports(admin: boolean, onProgress: () => void) {
       if (
         last.current !== null &&
         last.current !== key &&
-        rows.some((j) => j.channel_id)
+        rows.some((j) => j.channel_id || j.kind === "playlist")
       )
         onProgress();
       last.current = key;
@@ -72,10 +91,10 @@ export function useImports(admin: boolean, onProgress: () => void) {
     } catch {
       if (token === seq.current) setFailed(true);
     }
-  }, [admin, onProgress]);
+  }, [enabled, onProgress]);
   const active = jobs.some(isPending);
   useEffect(() => {
-    if (!admin) return;
+    if (!enabled) return;
     const check = () => {
       if (!document.hidden) void reload();
     };
@@ -86,20 +105,20 @@ export function useImports(admin: boolean, onProgress: () => void) {
       document.removeEventListener("visibilitychange", check);
       invalidate();
     };
-  }, [reload, invalidate, admin]);
+  }, [reload, invalidate, enabled]);
   useEffect(() => {
-    if (!admin || (!active && !failed)) return;
+    if (!enabled || (!active && !failed)) return;
     const timer = setInterval(() => {
       if (!document.hidden) void reload();
     }, 15000);
     return () => clearInterval(timer);
-  }, [active, failed, reload, admin]);
+  }, [active, failed, reload, enabled]);
 
   return {
-    jobs: admin ? jobs : [],
-    failed: admin && failed,
+    jobs: enabled ? jobs : [],
+    failed: enabled && failed,
     reload,
-    active: admin ? jobs.filter(isPending) : [],
+    active: enabled ? jobs.filter(isPending) : [],
   };
 }
 
@@ -108,12 +127,15 @@ export function QueueStatus({
   onOpen,
 }: {
   queue: ReturnType<typeof useImports>;
-  onOpen: () => void;
+  onOpen: (kind: ImportKind) => void;
 }) {
   const [job] = queue.active;
   if (!job) return null;
   return (
-    <button onClick={onOpen} className={styles.banner}>
+    <button
+      onClick={() => onOpen(job.kind ?? "channel")}
+      className={styles.banner}
+    >
       <CloudDownload size={15} />
       <span>{job.name || job.channel}</span>
       <strong>{queue.failed ? m.updating : m.state[job.status]}</strong>
@@ -130,19 +152,37 @@ export function QueueStatus({
 }
 
 type Props = {
+  kind: ImportKind;
+  refreshAccess: () => Promise<void>;
+  saveProps: SaveProps;
   queue: ReturnType<typeof useImports>;
   following: Set<string>;
   onFollow: (id: string) => Promise<boolean>;
   onView: (name: string) => void;
 };
-export function ChannelImport({ queue, onView, following, onFollow }: Props) {
+export function ChannelImport({
+  queue,
+  onView,
+  following,
+  onFollow,
+  kind,
+  refreshAccess,
+  saveProps,
+}: Props) {
   const [input, setInput] = useState("");
   const [watchOnly, setWatchOnly] = useState(false);
-  const source = parseChannel(input);
+  const playlist = kind === "playlist";
+  const playlistId = playlist ? parsePlaylist(input) : null;
+  const source = playlist
+    ? playlistId
+      ? { platform: "youtube" as const, channel: playlistId }
+      : null
+    : parseChannel(input);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const { jobs, failed, reload } = queue;
+  const { failed, reload } = queue;
+  const jobs = queue.jobs.filter((job) => (job.kind ?? "channel") === kind);
   async function submit(job?: ChannelJob) {
     if (busy) return;
     const client = getSupabase();
@@ -158,14 +198,22 @@ export function ChannelImport({ queue, onView, following, onFollow }: Props) {
           isPending(job) ? "cancel" : "retry",
         );
       else {
-        await startImport(client, input, watchOnly);
+        if (playlist) await startPlaylistImport(client, input);
+        else await startImport(client, input, watchOnly);
         setInput("");
         setNotice(m.arrived);
       }
     } catch (e) {
       const code = (e as { code?: string })?.code;
+      if (code === "42501" || code === "PT403") await refreshAccess();
       setError(
-        code === "PT429" ? m.limit : code === "22023" ? m.invalid : m.problem,
+        code === "PT429"
+          ? m.limit
+          : code === "22023"
+            ? playlist
+              ? m.invalidPlaylist
+              : m.invalid
+            : m.problem,
       );
     } finally {
       await reload();
@@ -181,11 +229,11 @@ export function ChannelImport({ queue, onView, following, onFollow }: Props) {
         }}
       >
         <label>
-          {m.url}
+          {playlist ? m.playlistUrl : m.url}
           <input
             autoComplete="off"
             maxLength={2048}
-            placeholder={m.example}
+            placeholder={playlist ? m.playlistExample : m.example}
             value={input}
             disabled={busy}
             onChange={(e) => {
@@ -199,29 +247,39 @@ export function ChannelImport({ queue, onView, following, onFollow }: Props) {
           {input.trim()
             ? source
               ? messages.platforms[source.platform] + " · " + source.channel
-              : m.invalid
-            : m.format}
+              : playlist
+                ? m.invalidPlaylist
+                : m.invalid
+            : playlist
+              ? m.playlistFormat
+              : m.format}
         </p>
-        <div className={styles.mode}>
-          <button
-            type="button"
-            disabled={busy}
-            aria-pressed={!watchOnly}
-            onClick={() => setWatchOnly(false)}
-          >
-            {m.all}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            aria-pressed={watchOnly}
-            onClick={() => setWatchOnly(true)}
-          >
-            {m.watch}
-          </button>
-        </div>
-        <p>{watchOnly ? m.watchHint : m.hint}</p>
-        {source?.platform === "bilibili" && <p>{m.bilibiliHint}</p>}
+        {playlist ? (
+          <p>{m.playlistHint}</p>
+        ) : (
+          <>
+            <div className={styles.mode}>
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={!watchOnly}
+                onClick={() => setWatchOnly(false)}
+              >
+                {m.all}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={watchOnly}
+                onClick={() => setWatchOnly(true)}
+              >
+                {m.watch}
+              </button>
+            </div>
+            <p>{watchOnly ? m.watchHint : m.hint}</p>
+            {source?.platform === "bilibili" && <p>{m.bilibiliHint}</p>}
+          </>
+        )}
         <button className="primary" disabled={busy || !source}>
           <CloudDownload />
           {watchOnly ? m.watchConfirm : m.confirm}
@@ -246,9 +304,11 @@ export function ChannelImport({ queue, onView, following, onFollow }: Props) {
         const channel = job.channel_id;
         const tracked = channel && following.has(channel);
         const reason =
-          job.error && Object.hasOwn(m.status, job.error)
-            ? m.status[job.error as keyof typeof m.status]
-            : m.later;
+          playlist && job.error === "not_found"
+            ? m.playlistMissing
+            : job.error && Object.hasOwn(m.status, job.error)
+              ? m.status[job.error as keyof typeof m.status]
+              : m.later;
         return (
           <div className={styles.job} key={job.id}>
             <div className={styles.row}>
@@ -280,7 +340,7 @@ export function ChannelImport({ queue, onView, following, onFollow }: Props) {
               </p>
             )}
             <div className={styles.actions}>
-              {channel && (
+              {!playlist && channel && (
                 <button
                   disabled={busy || !!tracked}
                   onClick={async () => {
@@ -299,7 +359,7 @@ export function ChannelImport({ queue, onView, following, onFollow }: Props) {
                   {tracked ? m.following : m.follow}
                 </button>
               )}
-              {job.name && !job.watch_only && (
+              {!playlist && job.name && !job.watch_only && (
                 <button onClick={() => onView(job.name!)}>
                   {m.view}
                   <ArrowUpRight size={14} />
@@ -315,6 +375,9 @@ export function ChannelImport({ queue, onView, following, onFollow }: Props) {
                 </button>
               )}
             </div>
+            {playlist && job.status === "completed" && (
+              <SaveImportedPlaylist {...saveProps} job={job} />
+            )}
           </div>
         );
       })}

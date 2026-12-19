@@ -1,5 +1,9 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { importKind } from "./import-access.ts";
+import { updatePlaylist } from "./playlists.ts";
+import { privateSnapshot } from "./library-view.ts";
+import { librarySchema, type Library } from "./demo-library.ts";
 
 const uid = /^[1-9][0-9]{0,18}$/;
 const channelId = /^UC[\w-]{22}$/;
@@ -53,9 +57,46 @@ export function parseChannel(value: string): ChannelSource | null {
   return null;
 }
 
+const playlistId = /^[A-Za-z0-9_-]{10,100}$/;
+export function parsePlaylist(value: string): string | null {
+  const raw = value.trim();
+  if (!raw || raw.length > 2048 || /[\s\\]/.test(raw)) return null;
+  if (playlistId.test(raw))
+    return raw.length === 11 || channelId.test(raw) || uid.test(raw)
+      ? null
+      : raw;
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : "https://" + raw);
+    if (
+      url.username ||
+      url.password ||
+      url.port ||
+      !["https:", "http:"].includes(url.protocol)
+    )
+      return null;
+    const path = url.pathname.replace(/\/+$/, "");
+    const valid =
+      url.hostname === "youtu.be"
+        ? /^\/[\w-]{11}$/.test(path)
+        : [
+            "youtube.com",
+            "www.youtube.com",
+            "m.youtube.com",
+            "music.youtube.com",
+          ].includes(url.hostname) &&
+          (["/playlist", "/watch"].includes(path) ||
+            /^\/shorts\/[\w-]{11}$/.test(path));
+    const ids = url.searchParams.getAll("list");
+    return valid && ids.length === 1 && playlistId.test(ids[0]) ? ids[0] : null;
+  } catch {
+    return null;
+  }
+}
+
 const count = z.number().int().nonnegative();
 const jobSchema = z.object({
   id: z.uuid(),
+  kind: importKind.optional(),
   platform: z.enum(["youtube", "bilibili"]),
   channel: z.string().max(120),
   channel_id: z.uuid().nullish(),
@@ -101,6 +142,52 @@ export async function startImport(
   });
   if (error) throw error;
   return z.uuid().parse(data);
+}
+
+export async function startPlaylistImport(
+  client: SupabaseClient,
+  input: string,
+) {
+  const id = parsePlaylist(input);
+  if (!id) throw new Error("invalid playlist");
+  const { data, error } = await client.rpc("start_playlist_import", {
+    p_playlist_id: id,
+  });
+  if (error) throw error;
+  return z.uuid().parse(data);
+}
+
+export async function listPlaylistItems(client: SupabaseClient, id: string) {
+  const { data, error } = await client.rpc("list_playlist_import_items", {
+    p_id: z.uuid().parse(id),
+  });
+  if (error) throw error;
+  return [
+    ...new Set(z.array(z.string().regex(/^youtube-[\w-]{11}$/)).parse(data)),
+  ];
+}
+
+export function importedSnapshot(
+  personal: Library,
+  view: Library,
+  id: string,
+  name: string,
+  videoIds: string[],
+) {
+  if (!videoIds.length) return { error: "emptyImport" } as const;
+  if (videoIds.length > 500) return { error: "snapshotLimit" } as const;
+  const result = updatePlaylist(view, { type: "create", id, name });
+  if (result.error) return result;
+  const next = privateSnapshot(personal, {
+    ...result.library,
+    playlists: result.library.playlists?.map((p) =>
+      p.id === id.toLowerCase() ? { ...p, videoIds } : p,
+    ),
+  });
+  if (next.videos.length > 500) return { error: "snapshotLimit" } as const;
+  const parsed = librarySchema.safeParse(next);
+  if (!parsed.success) return { error: "missing" } as const;
+  return { library: parsed.data };
 }
 
 export async function controlImport(

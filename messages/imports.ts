@@ -1,5 +1,48 @@
 export const importMessages = {
-  title: "导入频道",
+  channel: "导入频道",
+  playlist: "导入播放列表",
+  playlistHint:
+    "一次性将 YouTube 播放列表中的公开视频添加到公共作品库，所有人都能看到。保留各自的作者，不自动关注频道。",
+  playlistUrl: "YouTube 播放列表链接",
+  saveList: "保存为我的播放列表",
+  emptyImport: "没有可加入的公开作品。",
+  snapshotLimit:
+    "保存后个人库将超过 500 部上限，请先整理收藏、播放列表或私人影片。",
+  saveError: "暂时无法读取播放列表，请刷新后再试。",
+  playlistExample: "https://www.youtube.com/playlist?list=…",
+  playlistFormat: "支持播放列表 ID 和带 list 参数的 YouTube 链接。",
+  invalidPlaylist: "请检查播放列表 ID，或粘贴带 list 参数的 YouTube 链接。",
+  playlistMissing: "未找到可读取的公开播放列表，请检查链接和公开设置。",
+  channelAbout:
+    "批量导入 YouTube 或 B 站频道的公开视频，也可以只关注后续更新。",
+  accessHint: "频道和播放列表需分别申请，经管理员批准后即可使用。",
+  login: "登录后申请",
+  apply: (name: string) => "申请" + name + "权限",
+  again: "重新申请",
+  loading: "正在读取权限…",
+  refreshAccess: "刷新权限",
+  accessError: "暂时无法确认权限，请刷新后再试。",
+  changeError: "暂未确认操作结果，请刷新权限后核对。",
+  conflict: "申请状态已变化，请核对最新记录。",
+  review: "导入权限管理",
+  pendingCount: (count: number) => count + " 条待审核",
+  empty: "暂无待审核或已开通的权限。",
+  anonymous: "未设置昵称",
+  approve: "通过",
+  reject: "拒绝",
+  revoke: "撤销权限",
+  confirmRevoke: (user: string, action: string) =>
+    "确认撤销「" +
+    user +
+    "」的" +
+    action +
+    "权限？该用户进行中的此类任务将停止。",
+  accessState: {
+    pending: "等待管理员审核",
+    approved: "权限已开通",
+    rejected: "申请未通过",
+    revoked: "权限已撤销",
+  },
   bilibiliHint: "B 站可能限制云端读取，遇到限流会自动延后重试。",
   all: "导入全部视频",
   watch: "只关注更新",
@@ -7,7 +50,6 @@ export const importMessages = {
     "首次只记录当前进度。后续新视频会进入公共作品库，你会在「频道更新」收到站内提醒。",
   watchConfirm: "确认关注更新",
   watchBg: "后台约每小时检查一次。关注列表和已读记录仅自己可见。",
-  tab: "频道导入",
   single: "单条视频",
   jobs: "最近的任务",
   retryAt: (time: string) => time + " 起自动重试，繁忙时可能稍晚。",
@@ -51,14 +93,17 @@ export const importMessages = {
     timeout: "本次请求超时。",
     invalid_channel: "频道地址无法识别。",
     invalid_cursor:
-      "平台分页已失效，请重新提交频道，已在库中的作品会自动跳过。",
+      "平台分页已失效，请重新提交链接，已在库中的作品会自动跳过。",
+    invalid_playlist: "播放列表地址无法识别。",
+    unsupported: "暂不支持此来源，请检查链接和公开设置。",
+    admin_required: "导入权限已撤销，任务已停止。",
     invalid_response: "平台返回的列表暂时无法读取。",
     incomplete: "平台没有返回完整列表，进度已保留。",
     cursor_loop: "平台返回重复页，已停止以免重复处理。",
     page_commit: "这一批暂时无法保存，进度已保留。",
     upstream_error: "平台暂未提供可用的视频列表。",
   },
-  arrived: "任务已提交，可在「导入频道」查看进度。",
+  arrived: "任务已提交，可在下方查看进度。",
   followError: "关注操作尚未确认，请刷新后检查。",
-  later: "暂时没能读取频道数据，已保留进度。",
+  later: "暂时没能读取数据，已保留进度。",
 } as const;

@@ -4,9 +4,54 @@
 .row button,
 .actions button,
 .tabs button {
+  padding-inline: 0;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 6px;
+}
+@media (max-width: 460px) {
+  .tabs button {
+    font-size: 13px;
+  }
+  .tabs button svg {
+    display: none;
+  }
+}
+.gate {
+  display: grid;
+  gap: 10px;
+  border-radius: 12px;
+  background: #f8f5ee;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.gate strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.gate button {
+  justify-content: center;
+}
+.review {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.review summary {
+  font-size: 14px;
+  color: #884729;
+  cursor: pointer;
+}
+.review > .actions {
+  margin: 10px 0;
+}
+.review p[role="alert"] {
+  color: #962f19;
 }
 .tabs {
   margin: 0 0 14px;
