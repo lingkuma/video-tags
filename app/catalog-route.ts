@@ -10,7 +10,11 @@ const pages = [
   "add",
 ] as const;
 
-type Section =
+export type Section =
+  | "membership"
+  | "workTags"
+  | "share"
+  | "edit"
   | (typeof pages)[number]
   | "work"
   | "author"
@@ -28,7 +32,13 @@ export function catalogLink(section: Section, id = "") {
 
 function subscribe(notify: () => void) {
   window.addEventListener("hashchange", notify);
-  return () => window.removeEventListener("hashchange", notify);
+  window.addEventListener("popstate", notify);
+  window.addEventListener("catalog-navigation", notify);
+  return () => {
+    window.removeEventListener("hashchange", notify);
+    window.removeEventListener("popstate", notify);
+    window.removeEventListener("catalog-navigation", notify);
+  };
 }
 
 export function canManageCatalog(
@@ -58,7 +68,9 @@ export function parseCatalogRoute(hash: string, admin: boolean) {
     return { section: "manage" as const, id: "" };
   const page = pages.find((section) => hash === catalogLink(section));
   if (page) return { section: page, id: "" };
+  const action = /^#\/(membership|workTags|share|edit)\/([^/]+)$/.exec(hash);
   const match =
+    action ??
     /^#\/(work|author|playlist|saved|library|added|legacy|personal|private|updates)(?:\/([^/]+))?$/.exec(
       hash,
     );
@@ -80,5 +92,33 @@ export function useCatalogRoute(admin: boolean) {
     () => window.location.hash,
     () => "",
   );
-  return parseCatalogRoute(hash, admin);
+  const previous = useSyncExternalStore(
+    subscribe,
+    () => window.history.state?.catalogFrom ?? "",
+    () => "",
+  );
+  return {
+    ...parseCatalogRoute(hash, admin),
+    from: previous ? parseCatalogRoute(previous, admin) : null,
+  };
+}
+
+// Only mark in-app navigation. A direct link needs a safe parent instead of
+// history.back(), which could take the visitor off site.
+export function openCatalogPage(section: Section, id: string, target: string) {
+  if (window.location.hash !== target) {
+    window.history.pushState(
+      { catalogFrom: catalogLink(section, id) },
+      "",
+      target,
+    );
+    window.dispatchEvent(new Event("catalog-navigation"));
+  }
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+export function openAccountCallback() {
+  window.history.replaceState(null, "", catalogLink("settings"));
+  window.dispatchEvent(new Event("catalog-navigation"));
+  window.scrollTo({ top: 0, behavior: "instant" });
 }

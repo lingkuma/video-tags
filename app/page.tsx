@@ -14,7 +14,7 @@ import {
   Pencil,
   Trash2,
   LockKeyhole,
-  Ellipsis,
+  Settings,
   Bookmark,
   ChevronDown,
   ChevronRight,
@@ -64,6 +64,9 @@ import {
   canManageCatalog,
   useCatalogRoute,
   catalogLink,
+  openCatalogPage,
+  openAccountCallback,
+  type Section,
 } from "./catalog-route";
 import { AuthorIntro, WorkPlayer, coverFor } from "./details";
 
@@ -100,16 +103,27 @@ const tabs = [
   ["added", Link2],
 ] as const;
 type Tab = (typeof tabs)[number][0];
-type Panel =
-  | "help"
-  | "index"
-  | "edit"
-  | "add"
-  | "imports"
-  | "playlists"
-  | "authors"
-  | "share"
-  | "workTags";
+const pageTitles = {
+  settings: m.settings,
+  playlists: m.playlists,
+  membership: m.addPlaylist,
+  authors: m.authors,
+  index: m.index,
+  add: m.add,
+  channelImport: importMessages.channel,
+  playlistImport: importMessages.playlist,
+  edit: m.edit,
+  share: m.share,
+  workTags: m.workTags,
+} satisfies Partial<Record<Section, string>>;
+
+const mobileTabs = [
+  ["library", LayoutGrid],
+  ["saved", Bookmark],
+  ["add", Plus],
+  ["playlists", ListMusic],
+  ["settings", UserRound],
+] as const;
 
 function Brand() {
   return (
@@ -148,6 +162,14 @@ function PublicTagButton({
 export default function Home() {
   const binding = useTelegramBinding();
   const store = useAccountLibrary();
+  useEffect(() => {
+    if (
+      store.ready &&
+      (binding.token !== null || store.recovery || store.callbackError)
+    ) {
+      openAccountCallback();
+    }
+  }, [store.ready, store.recovery, store.callbackError, binding.token]);
   return (
     <LibraryView
       key={store.user?.id ?? "guest"}
@@ -187,7 +209,7 @@ function LibraryView({
     void refreshFeed();
   }, [refreshCatalog, refreshFeed]);
   const queue = useImports(!!user && !store.recovery, refreshImports);
-  const [importKind, setImportKind] = useState<ImportKind>("channel");
+
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState("");
   const [publishError, setPublishError] = useState("");
@@ -218,19 +240,30 @@ function LibraryView({
     }
     store.update(snapshot);
   }
-  const { section, id } = useCatalogRoute(admin);
+  const { section, id, from } = useCatalogRoute(admin);
+  const pageTitle = (pageTitles as Partial<Record<Section, string>>)[section];
+  const importing = section === "channelImport" || section === "playlistImport";
+  const importKind = section === "playlistImport" ? "playlist" : "channel";
+  const playlistPage =
+    section === "playlists" ||
+    section === "playlist" ||
+    section === "membership";
+  const indexSource = section === "index" ? from : null;
+  const source = indexSource?.section ?? section;
   const managing = section === "manage";
   const managementClient = managing && admin ? getSupabase() : null;
   const tab: Tab =
-    section === "saved" ||
-    section === "added" ||
-    section === "personal" ||
-    section === "updates"
-      ? section
+    source === "saved" ||
+    source === "added" ||
+    source === "personal" ||
+    source === "updates"
+      ? source
       : "library";
   const { playlists = [], authorNotes = [] } = data;
   const playlist =
-    section === "playlist" ? playlists.find((p) => p.id === id) : undefined;
+    source === "playlist"
+      ? playlists.find((p) => p.id === (indexSource?.id ?? id))
+      : undefined;
   const byId = new Map(personalVideos.map((v) => [v.id, v]));
   const privateById = new Map(privateVideos.map((v) => [v.id, v]));
   const isPrivate = (video: DemoVideo) => privateById.get(video.id) === video;
@@ -250,7 +283,10 @@ function LibraryView({
   const authors = new Map<string, string>();
   for (const { creator } of [...authorNotes, ...publicVideos, ...privateVideos])
     if (creator.trim()) authors.set(authorKey(creator), creator);
-  const author = section === "author" ? authors.get(authorKey(id)) : undefined;
+  const author =
+    source === "author"
+      ? authors.get(authorKey(indexSource?.id ?? id))
+      : undefined;
   const special = ["author", "playlist", "work", "private"].includes(section);
   const missing = special && !work && !author && !playlist;
   const heading = author ?? playlist?.name ?? work?.title ?? m[tab];
@@ -258,13 +294,32 @@ function LibraryView({
   const [query, setQuery] = useState("");
   const [platform, setPlatform] = useState<Platform | "all">("all");
   const [filters, setFilters] = useState<string[]>([]);
-  const [panel, setPanel] = useState<Panel>("help");
   const [choice, setChoice] = useState<"public" | "private">("public");
   const visibility =
-    panel === "add" ? choice : panel === "edit" ? "private" : "public";
-  const [editing, setEditing] = useState<DemoVideo>();
-
-  const dialog = useRef<HTMLDialogElement>(null);
+    section === "add" ? choice : section === "edit" ? "private" : "public";
+  const editing =
+    section === "workTags"
+      ? records.get(id)?.video
+      : section === "membership"
+        ? byId.get(id)
+        : section === "edit" || section === "share"
+          ? privateById.get(id)
+          : undefined;
+  const needsVideo = ["membership", "workTags", "edit", "share"].includes(
+    section,
+  );
+  const mobileActive =
+    playlistPage ||
+    (from?.section === "playlist" &&
+      (section === "work" || section === "private"))
+      ? "playlists"
+      : section === "add" || importing
+        ? "add"
+        : section === "saved"
+          ? "saved"
+          : pageTitle || managing || section === "added" || section === "author"
+            ? "settings"
+            : "library";
   const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -308,7 +363,11 @@ function LibraryView({
         ]
       : lists[tab];
   const privateDetail = !!work && !record;
-  const { counts, allTags } = tagIndex(privateDetail ? privateVideos : entries);
+  const { counts, allTags } = tagIndex(
+    privateDetail || indexSource?.section === "private"
+      ? privateVideos
+      : entries,
+  );
   const results = filterDemoVideos(
     byUploader(
       uploaders.length ? entries.filter((v) => !isPrivate(v)) : entries,
@@ -358,12 +417,19 @@ function LibraryView({
     setFilters([]);
   }
 
-  function navigate(nextTab: Parameters<typeof catalogLink>[0], key?: string) {
+  function navigate(nextTab: Section, key?: string) {
     setNotice("");
-    clearFilters();
-    window.location.assign(catalogLink(nextTab, key));
-    close();
-    window.scrollTo(0, 0);
+    setPublishError("");
+    if (nextTab === "add") setChoice("public");
+    // Contextual tools return to the same filtered result set.
+    if (!["membership", "workTags", "edit", "share", "index"].includes(nextTab))
+      clearFilters();
+    openCatalogPage(section, id, catalogLink(nextTab, key));
+  }
+
+  function back(fallback: Section = "library") {
+    if (from) window.history.back();
+    else navigate(fallback);
   }
 
   function toggleTag(tag: string) {
@@ -375,44 +441,22 @@ function LibraryView({
   }
 
   function signIn() {
-    dialog.current?.close();
-    document
-      .querySelector<HTMLButtonElement>("header button[aria-haspopup=dialog]")
-      ?.click();
+    navigate("settings");
   }
 
   function openImport(kind: ImportKind) {
-    setImportKind(kind);
-    show("imports");
-  }
-
-  function show(kind: Panel, video?: DemoVideo) {
-    if (kind === "imports") {
-      void queue.reload();
-    }
-    if ((kind === "add" || kind === "edit") && !editable) return;
-    if (kind === "add") setChoice("public");
-    if (kind === "share" && !user) return signIn();
-    setNotice("");
-    setPublishError("");
-    setPanel(kind);
-    setEditing(video);
-
-    dialog.current?.showModal();
-  }
-
-  function close() {
-    dialog.current?.close();
+    void queue.reload();
+    navigate(kind === "playlist" ? "playlistImport" : "channelImport");
   }
 
   async function save(video: DemoVideo) {
     if (!editable) return;
     if (visibility === "private") {
-      if (panel === "edit" && editing?.id !== video.id) return;
+      if (section === "edit" && editing?.id !== video.id) return;
       const next = savePrivateVideo(
         store.data,
         video,
-        panel === "edit" ? "edit" : "add",
+        section === "edit" ? "edit" : "add",
       );
       if (!next) {
         setPublishError(
@@ -421,7 +465,7 @@ function LibraryView({
         return;
       }
       store.update(next);
-      if (panel === "edit") close();
+      if (section === "edit") back("personal");
       else navigate("private", video.id);
       return;
     }
@@ -530,13 +574,30 @@ function LibraryView({
   }
 
   function selectFromIndex(tag: string) {
-    if (work || missing || managing) {
-      navigate(privateDetail ? "personal" : "library");
+    if (
+      indexSource &&
+      [
+        "library",
+        "personal",
+        "added",
+        "updates",
+        "saved",
+        "playlist",
+        "author",
+      ].includes(indexSource.section)
+    ) {
+      toggleTag(tag);
+      back();
+    } else if (work || missing || managing || pageTitle) {
+      navigate(
+        privateDetail || indexSource?.section === "private"
+          ? "personal"
+          : "library",
+      );
       setFilters([tag]);
-      return;
+    } else {
+      toggleTag(tag);
     }
-    toggleTag(tag);
-    close();
     window.scrollTo(0, 0);
   }
 
@@ -550,7 +611,7 @@ function LibraryView({
         onClick={() =>
           video.creator
             ? navigate("author", authorKey(video.creator))
-            : show("edit", video)
+            : navigate("edit", video.id)
         }
       >
         <UserRound size={14} />
@@ -578,135 +639,170 @@ function LibraryView({
     <>
       <aside>
         <Brand />
-        <nav aria-label={m.nav}>
-          {tabs.map(([name, Icon]) => (
+        <div className={hub.sideScroll}>
+          <nav aria-label={m.nav}>
+            {tabs.map(([name, Icon]) => (
+              <button
+                key={name}
+                aria-current={section === name ? "page" : undefined}
+                onClick={() => navigate(name)}
+              >
+                <Icon />
+                {m[name]}
+                {name === "updates" ? (
+                  unread > 0 && <b className={hub.notice}>{unread}</b>
+                ) : (
+                  <small>{lists[name].length}</small>
+                )}
+              </button>
+            ))}
             <button
-              key={name}
+              aria-current={playlistPage ? "page" : undefined}
+              onClick={() => navigate("playlists")}
+            >
+              <ListMusic />
+              {m.playlists}
+              <small>{playlists.length}</small>
+            </button>
+            <button
+              aria-current={section === "channelImport" ? "page" : undefined}
+              onClick={() => openImport("channel")}
+            >
+              <CloudDownload />
+              {importMessages.channel}
+            </button>
+            <button
+              aria-current={section === "playlistImport" ? "page" : undefined}
+              onClick={() => openImport("playlist")}
+            >
+              <ListPlus />
+              {importMessages.playlist}
+            </button>
+            {admin && (
+              <button
+                aria-current={managing ? "page" : undefined}
+                onClick={() => navigate("manage")}
+              >
+                <ShieldCheck />
+                {m.manage}
+              </button>
+            )}
+            <button
               aria-current={
-                !special && !managing && tab === name ? "page" : undefined
+                section === "author" || section === "authors"
+                  ? "page"
+                  : undefined
               }
-              onClick={() => navigate(name)}
+              onClick={() => navigate("authors")}
             >
-              <Icon />
-              {m[name]}
-              {name === "updates" ? (
-                unread > 0 && <b className={hub.notice}>{unread}</b>
-              ) : (
-                <small>{lists[name].length}</small>
-              )}
+              <UserRound />
+              {m.authors}
+              <small>{authors.size}</small>
             </button>
-          ))}
-          <button
-            aria-current={playlist ? "page" : undefined}
-            onClick={() => show("playlists")}
-          >
-            <ListMusic />
-            {m.playlists}
-            <small>{playlists.length}</small>
-          </button>
-          <button onClick={() => openImport("channel")}>
-            <CloudDownload />
-            {importMessages.channel}
-          </button>
-          <button onClick={() => openImport("playlist")}>
-            <ListPlus />
-            {importMessages.playlist}
-          </button>
-          {admin && (
-            <button
-              aria-current={managing ? "page" : undefined}
-              onClick={() => navigate("manage")}
-            >
-              <ShieldCheck />
-              {m.manage}
+          </nav>
+          <section className="side-tags">
+            <h2>{m.popular}</h2>
+            {allTags.slice(0, 6).map((tag) => (
+              <button
+                key={tag}
+                aria-pressed={filters.includes(tag)}
+                onClick={() => selectFromIndex(tag)}
+              >
+                <i />
+                <span>{tag}</span>
+                <small>{counts.get(tag)}</small>
+              </button>
+            ))}
+            <button onClick={() => navigate("index")}>
+              <Tags />
+              {m.index}
+              <ChevronRight />
             </button>
-          )}
-          <button
-            aria-current={author ? "page" : undefined}
-            onClick={() => show("authors")}
-          >
-            <UserRound />
-            {m.authors}
-            <small>{authors.size}</small>
-          </button>
-        </nav>
-        <section className="side-tags">
-          <h2>{m.popular}</h2>
-          {allTags.slice(0, 6).map((tag) => (
-            <button
-              key={tag}
-              aria-pressed={filters.includes(tag)}
-              onClick={() => selectFromIndex(tag)}
-            >
-              <i />
-              <span>{tag}</span>
-              <small>{counts.get(tag)}</small>
-            </button>
-          ))}
-          <button onClick={() => show("index")}>
-            <Tags />
-            {m.index}
-            <ChevronRight />
-          </button>
-        </section>
-        <button className="help" onClick={() => show("help")}>
-          <HelpCircle />
-          {m.help}
+          </section>
+        </div>
+        <button
+          className={hub.settingsButton}
+          aria-current={section === "settings" ? "page" : undefined}
+          onClick={signIn}
+          aria-label={m.settings}
+          title={m.accountTools}
+        >
+          <Settings size={18} />
+          <span>
+            {m.settings}
+            <small>{m.accountTools}</small>
+          </span>
         </button>
       </aside>
 
       <main>
-        <header>
-          <Brand />
-          {managing ? (
-            <div className={hub.spacer} />
-          ) : (
-            <label className="search">
-              <Search />
-              <input
-                ref={search}
-                type="search"
-                aria-label={m.search}
-                placeholder={m.search}
-                value={query}
-                onChange={(e) => {
-                  if (work || missing)
-                    navigate(privateDetail ? "personal" : "library");
-                  setQuery(e.target.value);
-                }}
-              />
-              <kbd>Ctrl K</kbd>
-            </label>
-          )}
-          <Account
-            binding={binding}
-            nickname={catalog.nickname}
-            admin={admin}
-            user={user}
-            ready={store.ready}
-            configured={store.configured}
-            recovery={store.recovery}
-            onRecovered={store.finishRecovery}
-            busy={store.busy || submitting}
-          />
-          <button
-            className={hub.importButton}
-            onClick={() => show("imports")}
-            title={m.imports}
-            aria-label={m.imports}
-          >
-            <CloudDownload size={16} />
-            <span>{m.imports}</span>
-          </button>
-          <button
-            className="primary"
-            disabled={!editable}
-            onClick={() => show("add")}
-          >
-            <Plus />
-            {m.add}
-          </button>
-        </header>
+        {pageTitle ? (
+          <header className={hub.pageHeader}>
+            <button
+              aria-label={m.back}
+              disabled={submitting}
+              onClick={() =>
+                back(section === "membership" ? "playlists" : "library")
+              }
+            >
+              <ArrowLeft size={20} />
+            </button>
+            <h1>
+              {section === "settings" ? (
+                <>
+                  <span className={hub.desktop}>{m.settings}</span>
+                  <span className={hub.phone}>{m.me}</span>
+                </>
+              ) : (
+                pageTitle
+              )}
+            </h1>
+            {section === "membership" && (
+              <button onClick={() => back("playlists")}>{m.done}</button>
+            )}
+          </header>
+        ) : (
+          <header>
+            <Brand />
+            {managing ? (
+              <div className={hub.spacer} />
+            ) : (
+              <label className="search">
+                <Search />
+                <input
+                  ref={search}
+                  type="search"
+                  aria-label={m.search}
+                  placeholder={m.search}
+                  value={query}
+                  onChange={(e) => {
+                    if (work || missing)
+                      navigate(privateDetail ? "personal" : "library");
+                    setQuery(e.target.value);
+                  }}
+                />
+                <kbd>Ctrl K</kbd>
+              </label>
+            )}
+            <button
+              className={hub.importButton}
+              onClick={() => openImport("channel")}
+              title={m.imports}
+              aria-label={m.imports}
+            >
+              <CloudDownload size={16} />
+              <span>{m.imports}</span>
+            </button>
+            <button
+              className="primary"
+              disabled={!editable}
+              onClick={() => navigate("add")}
+            >
+              <Plus />
+              {m.add}
+            </button>
+          </header>
+        )}
 
         <QueueStatus queue={queue} onOpen={openImport} />
         {catalog.error ? (
@@ -762,27 +858,249 @@ function LibraryView({
         )}
         {special && (
           <div className="crumb">
-            <button
-              onClick={() => navigate(privateDetail ? "personal" : "library")}
-            >
-              <ArrowLeft size={15} />
-              {privateDetail ? m.personal : m.library}
-            </button>
-            {playlist && (
-              <button onClick={() => show("playlists")}>
-                <ListMusic size={16} />
+            {section === "playlist" ? (
+              <button
+                onClick={() =>
+                  from?.section === "playlists" ? back() : navigate("playlists")
+                }
+              >
+                <ArrowLeft size={16} />
                 {m.playlists}
               </button>
-            )}
-            {author && (
-              <button onClick={() => show("authors")}>
-                <UserRound size={16} />
+            ) : section === "author" ? (
+              <button
+                onClick={() =>
+                  from?.section === "authors" ? back() : navigate("authors")
+                }
+              >
+                <ArrowLeft size={16} />
                 {m.authors}
+              </button>
+            ) : from?.section === "playlist" ? (
+              <button onClick={() => back()}>
+                <ArrowLeft size={16} />
+                {playlists.find((p) => p.id === from.id)?.name ?? m.playlists}
+              </button>
+            ) : (
+              <button
+                onClick={() => navigate(privateDetail ? "personal" : "library")}
+              >
+                <ArrowLeft size={15} />
+                {privateDetail ? m.personal : m.library}
               </button>
             )}
           </div>
         )}
-        {managementClient && user ? (
+        {section === "settings" ? (
+          <div className={hub.settingsGrid}>
+            <Account
+              binding={binding}
+              nickname={catalog.nickname}
+              admin={admin}
+              user={user}
+              ready={store.ready}
+              configured={store.configured}
+              recovery={store.recovery}
+              onRecovered={store.finishRecovery}
+              busy={store.busy || submitting}
+            />
+
+            <div className={hub.shortcuts}>
+              <nav aria-label={m.tools}>
+                <button onClick={() => navigate("updates")}>
+                  <Bell />
+                  {m.updates}
+                  {unread > 0 && <b className={hub.notice}>{unread}</b>}
+                  <ChevronRight />
+                </button>
+                <button onClick={() => navigate("personal")}>
+                  <LockKeyhole />
+                  {m.personal}
+                  <ChevronRight />
+                </button>
+                <button onClick={() => navigate("added")}>
+                  <Link2 />
+                  {m.added}
+                  <ChevronRight />
+                </button>
+                <button onClick={() => navigate("authors")}>
+                  <UserRound />
+                  {m.authors}
+                  <ChevronRight />
+                </button>
+                <button onClick={() => navigate("index")}>
+                  <Tags />
+                  {m.index}
+                  <ChevronRight />
+                </button>
+              </nav>
+              <nav aria-label={m.imports}>
+                <button onClick={() => openImport("channel")}>
+                  <CloudDownload />
+                  {importMessages.channel}
+                  <ChevronRight />
+                </button>
+                <button onClick={() => openImport("playlist")}>
+                  <ListPlus />
+                  {importMessages.playlist}
+                  <ChevronRight />
+                </button>
+                {admin && (
+                  <button onClick={() => navigate("manage")}>
+                    <ShieldCheck />
+                    {m.manage}
+                    <ChevronRight />
+                  </button>
+                )}
+              </nav>
+              <details>
+                <summary>
+                  <HelpCircle />
+                  {m.help}
+                  <ChevronDown />
+                </summary>
+                <p>{m.publicInfo}</p>
+                <p>{user ? m.cloudText : m.localText}</p>
+                <p>{m.helpText}</p>
+                <p>{m.examples}</p>
+              </details>
+            </div>
+          </div>
+        ) : needsVideo && !editing ? (
+          editable && <p>{m.missing}</p>
+        ) : section === "playlists" || section === "membership" ? (
+          <section
+            key={section + id}
+            className={hub.playlists}
+            data-library-editor=""
+          >
+            <PlaylistPanel
+              library={{ ...data, videos: personalVideos }}
+              videoId={editing?.id}
+              activeId={from?.section === "playlist" ? from.id : undefined}
+              disabled={!editable}
+              onOpen={(listId) => navigate("playlist", listId)}
+              onChange={update}
+            />
+          </section>
+        ) : pageTitle ? (
+          <section
+            className={`tool-page ${section === "authors" || section === "index" ? "directory" : ""}`}
+            data-library-editor={
+              section === "authors" || section === "index" ? undefined : ""
+            }
+            key={section + id}
+          >
+            {(section === "add" || importing) && (
+              <AddMode
+                mode={importing ? importKind : "single"}
+                editable={editable}
+                onChange={(mode) =>
+                  mode === "single" ? navigate("add") : openImport(mode)
+                }
+              />
+            )}
+            {importing ? (
+              <ImportAccess
+                key={importKind}
+                owner={user?.id}
+                admin={admin}
+                signIn={signIn}
+                kind={importKind}
+                saveProps={{
+                  editable,
+                  personal: store.data,
+                  view: data,
+                  refreshCatalog,
+                  onSave: (snapshot, listId) => {
+                    store.update(snapshot);
+                    navigate("playlist", listId);
+                  },
+                }}
+                queue={queue}
+                following={following}
+                onFollow={(channel) => feed.follow(channel, true)}
+                onView={(name) => {
+                  navigate("library");
+                  setQuery(name);
+                }}
+              />
+            ) : section === "authors" ? (
+              <div className="tag-index">
+                {!authors.size && <p>{m.noAuthors}</p>}
+                {[...authors].map(([key, name]) => (
+                  <button key={key} onClick={() => navigate("author", key)}>
+                    {name}
+                  </button>
+                ))}
+              </div>
+            ) : section === "index" ? (
+              <>
+                <p>{allTags.length ? m.and : m.noTags}</p>
+                <div className="tag-index">
+                  {allTags.map((tag) => (
+                    <button
+                      key={tag}
+                      aria-pressed={filters.includes(tag)}
+                      onClick={() => selectFromIndex(tag)}
+                    >
+                      {tag}
+                      <small>{counts.get(tag)}</small>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : section === "workTags" && editing ? (
+              <WorkTags
+                item={records.get(editing.id)}
+                suggestions={tagIndex(publicVideos).allTags}
+                signedIn={!!user}
+                signIn={signIn}
+                busy={submitting}
+                error={publishError}
+                onChange={changeTag}
+              />
+            ) : !store.editable || !catalog.loaded ? null : (
+              <Editor
+                key={editing?.id ?? "new"}
+                video={editing}
+                tags={
+                  tagIndex(
+                    visibility === "private" ? privateVideos : publicVideos,
+                  ).allTags
+                }
+                duplicate={false}
+                visibility={visibility}
+                onVisibilityChange={
+                  section === "add"
+                    ? (value) => {
+                        setChoice(value);
+                        setPublishError("");
+                      }
+                    : undefined
+                }
+                signedIn={!!user}
+                onSignIn={signIn}
+                onExisting={(video) =>
+                  navigate(
+                    visibility === "private" ? "private" : "work",
+                    video.id,
+                  )
+                }
+                busy={submitting}
+                publishError={publishError}
+                full={privateVideos.length >= 500}
+                existing={
+                  visibility === "private"
+                    ? privateById
+                    : new Map(publicVideos.map((v) => [v.id, v]))
+                }
+                onSave={save}
+                close={() => back()}
+              />
+            )}
+          </section>
+        ) : managementClient && user ? (
           <CatalogManagement
             key={user.id}
             items={catalog.items}
@@ -842,7 +1160,7 @@ function LibraryView({
                   <PublicTagButton
                     video={work}
                     detail
-                    onOpen={() => show("workTags", work)}
+                    onOpen={() => navigate("workTags", work.id)}
                   />
                 )}
               </div>
@@ -851,7 +1169,7 @@ function LibraryView({
                   <button
                     className="primary"
                     disabled={!editable}
-                    onClick={() => show("edit", work)}
+                    onClick={() => navigate("edit", work.id)}
                   >
                     <Pencil />
                     {m.edit}
@@ -874,7 +1192,9 @@ function LibraryView({
                     onClick={() =>
                       records.has(work.id)
                         ? navigate("work", work.id)
-                        : show("share", work)
+                        : !user
+                          ? signIn()
+                          : navigate("share", work.id)
                     }
                   >
                     {records.has(work.id) ? m.viewPublic : m.share}
@@ -893,7 +1213,7 @@ function LibraryView({
                 <button
                   className="secondary"
                   disabled={!editable}
-                  onClick={() => show("playlists", work)}
+                  onClick={() => navigate("membership", work.id)}
                 >
                   <ListPlus />
                   {m.addPlaylist}
@@ -1006,6 +1326,7 @@ function LibraryView({
                 </div>
                 {tab !== "personal" && (
                   <UploaderFilter
+                    key={JSON.stringify([section, id, uploaders])}
                     names={names}
                     selected={uploaders}
                     onChange={(next) => {
@@ -1018,12 +1339,13 @@ function LibraryView({
                 <button
                   className="index"
                   aria-label={m.index}
-                  onClick={() => show("index")}
+                  onClick={() => navigate("index")}
                 >
                   <Tags />
                 </button>
               </div>
             )}
+            <div id="uploader-options" />
             {isFiltered && (
               <div className="summary">
                 <span>
@@ -1132,7 +1454,7 @@ function LibraryView({
                         disabled={!editable}
                         aria-label={m.listFor(video.title)}
                         aria-pressed={member}
-                        onClick={() => show("playlists", video)}
+                        onClick={() => navigate("membership", video.id)}
                       >
                         <ListPlus />
                       </button>
@@ -1193,14 +1515,14 @@ function LibraryView({
                       {!personal ? (
                         <PublicTagButton
                           video={video}
-                          onOpen={() => show("workTags", video)}
+                          onOpen={() => navigate("workTags", video.id)}
                         />
                       ) : (
                         <button
                           disabled={!editable}
                           className="tag-add"
                           aria-label={`${m.tags}：${video.title}`}
-                          onClick={() => show("edit", video)}
+                          onClick={() => navigate("edit", video.id)}
                         >
                           <Plus />
                           {video.tags.length > 3 ? video.tags.length - 3 : null}
@@ -1254,7 +1576,7 @@ function LibraryView({
                         ? clearFilters()
                         : tab === "saved" || playlist
                           ? navigate("library")
-                          : show("add")
+                          : navigate("add")
                     }
                   >
                     {isFiltered
@@ -1270,244 +1592,21 @@ function LibraryView({
       </main>
 
       <nav className="mobile" aria-label={m.nav}>
-        {[LayoutGrid, Bookmark, Plus, ListMusic, Ellipsis].map(
-          (Icon, index) => (
-            <button
-              key={index}
-              disabled={index === 2 && !editable}
-              aria-current={
-                (index === 0 &&
-                  (tab === "library" || tab === "personal") &&
-                  !special &&
-                  !managing) ||
-                (index === 4 && managing) ||
-                (index === 3 && !!playlist) ||
-                (index === 1 && tab === "saved")
-                  ? "page"
-                  : undefined
-              }
-              onClick={() =>
-                [
-                  () => navigate("library"),
-                  () => navigate("saved"),
-                  () => show("add"),
-                  () => show("playlists"),
-                  () => show("help"),
-                ][index]()
-              }
-            >
-              <Icon />
-              {index === 4 && unread > 0 && (
-                <b className={hub.mobileCount}>{unread}</b>
-              )}
-              {m.mobile[index]}
-            </button>
-          ),
-        )}
-      </nav>
-
-      <dialog
-        ref={dialog}
-        aria-labelledby="panel-title"
-        onCancel={(e) => {
-          if (submitting) e.preventDefault();
-        }}
-        onClose={() => {
-          setPanel("help");
-          setEditing(undefined);
-        }}
-      >
-        <div className="dialog-head">
-          <h2 id="panel-title">
-            {panel === "playlists" && editing
-              ? m.addPlaylist
-              : panel === "index"
-                ? m.index
-                : panel === "help"
-                  ? user
-                    ? m.cloudHelp
-                    : m.localHelp
-                  : m[panel]}
-          </h2>
+        {mobileTabs.map(([name, Icon], index) => (
           <button
-            disabled={submitting}
-            autoFocus
-            aria-label={m.close}
-            onClick={close}
+            key={name}
+            disabled={name === "add" && !editable}
+            aria-current={mobileActive === name ? "page" : undefined}
+            onClick={() => navigate(name)}
           >
-            <X />
+            <Icon />
+            {name === "settings" && unread > 0 && (
+              <b className={hub.mobileCount}>{unread}</b>
+            )}
+            {m.mobile[index]}
           </button>
-        </div>
-        {(panel === "add" || panel === "imports") && (
-          <AddMode
-            mode={panel === "imports" ? importKind : "single"}
-            editable={editable}
-            onChange={(mode) =>
-              mode === "single" ? show("add") : openImport(mode)
-            }
-          />
-        )}
-        {panel === "imports" ? (
-          <ImportAccess
-            key={importKind}
-            owner={user?.id}
-            admin={admin}
-            signIn={signIn}
-            kind={importKind}
-            saveProps={{
-              editable,
-              personal: store.data,
-              view: data,
-              refreshCatalog,
-              onSave: (snapshot, listId) => {
-                store.update(snapshot);
-                navigate("playlist", listId);
-              },
-            }}
-            queue={queue}
-            following={following}
-            onFollow={(channel) => feed.follow(channel, true)}
-            onView={(name) => {
-              navigate("library");
-              setQuery(name);
-            }}
-          />
-        ) : panel === "help" ? (
-          <>
-            <div className={`more-links ${hub.moreLinks}`}>
-              <button onClick={() => navigate("updates")}>
-                <Bell size={18} />
-                {m.updates}
-                {unread > 0 && <b className={hub.notice}>{unread}</b>}
-              </button>
-              <button onClick={() => openImport("channel")}>
-                <CloudDownload size={18} />
-                {importMessages.channel}
-              </button>
-              <button onClick={() => openImport("playlist")}>
-                <ListPlus size={18} />
-                {importMessages.playlist}
-              </button>
-              {admin && (
-                <button onClick={() => navigate("manage")}>
-                  <ShieldCheck size={18} />
-                  {m.manage}
-                </button>
-              )}
-              <button onClick={() => show("authors")}>
-                <UserRound size={18} />
-                {m.authors}
-              </button>
-              <button onClick={() => show("index")}>
-                <Tags size={18} />
-                {m.index}
-              </button>
-            </div>
-            <p>{m.publicInfo}</p>
-            <button className="secondary" onClick={() => navigate("personal")}>
-              {m.personal}
-              <ChevronRight />
-            </button>
-            <p>{user ? m.cloudText : m.localText}</p>
-            <p>{m.helpText}</p>
-            <p>{m.examples}</p>
-            <button
-              className="secondary"
-              onClick={() => {
-                navigate("added");
-                close();
-              }}
-            >
-              {m.added}
-              <ChevronRight />
-            </button>
-          </>
-        ) : panel === "playlists" ? (
-          <PlaylistPanel
-            library={data}
-            videoId={editing?.id}
-            activeId={playlist?.id}
-            disabled={!editable}
-            onOpen={(listId) => navigate("playlist", listId)}
-            onChange={(next) => {
-              update(next);
-              if (
-                playlist &&
-                !next.playlists?.some((p) => p.id === playlist.id)
-              )
-                navigate("library");
-            }}
-          />
-        ) : panel === "authors" ? (
-          <div className="tag-index">
-            {[...authors].map(([key, name]) => (
-              <button key={key} onClick={() => navigate("author", key)}>
-                {name}
-              </button>
-            ))}
-          </div>
-        ) : panel === "index" ? (
-          <>
-            <p>{allTags.length ? m.and : m.noTags}</p>
-            <div className="tag-index">
-              {allTags.map((tag) => (
-                <button
-                  key={tag}
-                  aria-pressed={filters.includes(tag)}
-                  onClick={() => selectFromIndex(tag)}
-                >
-                  {tag}
-                  <small>{counts.get(tag)}</small>
-                </button>
-              ))}
-            </div>
-          </>
-        ) : panel === "workTags" && editing ? (
-          <WorkTags
-            item={records.get(editing.id)}
-            suggestions={tagIndex(publicVideos).allTags}
-            signedIn={!!user}
-            signIn={signIn}
-            busy={submitting}
-            error={publishError}
-            onChange={changeTag}
-          />
-        ) : (
-          <Editor
-            key={editing?.id ?? "new"}
-            video={editing}
-            tags={
-              tagIndex(visibility === "private" ? privateVideos : publicVideos)
-                .allTags
-            }
-            duplicate={false}
-            visibility={visibility}
-            onVisibilityChange={
-              panel === "add"
-                ? (value) => {
-                    setChoice(value);
-                    setPublishError("");
-                  }
-                : undefined
-            }
-            signedIn={!!user}
-            onSignIn={signIn}
-            onExisting={(video) =>
-              navigate(visibility === "private" ? "private" : "work", video.id)
-            }
-            busy={submitting}
-            publishError={publishError}
-            full={privateVideos.length >= 500}
-            existing={
-              visibility === "private"
-                ? privateById
-                : new Map(publicVideos.map((v) => [v.id, v]))
-            }
-            onSave={save}
-            close={close}
-          />
-        )}
-      </dialog>
+        ))}
+      </nav>
     </>
   );
 }

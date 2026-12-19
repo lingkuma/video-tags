@@ -90,7 +90,6 @@ aside > .brand {
 aside nav {
   display: grid;
   gap: 3px;
-  margin-top: 23px;
 }
 aside nav button,
 .side-tags > button {
@@ -165,24 +164,6 @@ aside nav small,
 .side-tags button[aria-pressed="true"] {
   background: var(--soft-accent);
   color: #6d4635;
-}
-.help {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 10px;
-  margin-top: auto;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: #fffefa;
-  padding: 0 11px;
-  color: #77766e;
-  cursor: pointer;
-  font-size: 12px;
-}
-.help svg {
-  width: 17px;
-  height: 17px;
 }
 main {
   min-height: 100vh;
@@ -674,7 +655,7 @@ dialog::backdrop {
   color: #65665f;
   cursor: pointer;
 }
-dialog p {
+:is(dialog, .tool-page) p {
   color: #74746c;
   font-size: 13px;
   line-height: 1.75;
@@ -682,18 +663,18 @@ dialog p {
 dialog > .secondary {
   margin-top: 5px;
 }
-dialog form {
+:is(dialog, .tool-page) form {
   display: grid;
   gap: 15px;
 }
-dialog form > label {
+:is(dialog, .tool-page) form > label {
   display: grid;
   gap: 7px;
   color: #55564e;
   font-size: 13px;
   font-weight: 600;
 }
-dialog input {
+:is(dialog, .tool-page) input {
   width: 100%;
   min-width: 0;
   min-height: 44px;
@@ -704,13 +685,13 @@ dialog input {
   color: var(--ink);
   font-size: 14px;
 }
-dialog label small {
+:is(dialog, .tool-page) label small {
   color: #96948b;
   font-size: 11px;
   font-weight: 400;
   line-height: 1.5;
 }
-dialog a {
+:is(dialog, .tool-page) a {
   display: inline-flex;
   width: fit-content;
   min-height: 38px;
@@ -719,7 +700,7 @@ dialog a {
   color: #975b40;
   font-size: 13px;
 }
-dialog a svg {
+:is(dialog, .tool-page) a svg {
   width: 16px;
   height: 16px;
 }
@@ -791,10 +772,6 @@ legend {
   background: #f1f0eb;
   color: #76756d;
   font-size: 11px;
-}
-.tag-index {
-  max-height: 56vh;
-  overflow-y: auto;
 }
 .tag-index button {
   min-height: 38px;
@@ -1061,9 +1038,7 @@ form > p[role="status"] {
     padding: 18px;
   }
 }
-aside {
-  overflow-y: auto;
-}
+
 .side-tags span,
 .summary span,
 .title button,
@@ -1138,7 +1113,7 @@ aside small,
 .search input::placeholder,
 .summary,
 .summary button,
-dialog label small {
+:is(dialog, .tool-page) label small {
   color: #6f7067;
   font-size: 12px;
 }
@@ -1164,7 +1139,7 @@ dialog {
   max-height: 90dvh;
   overscroll-behavior: contain;
 }
-dialog > p {
+:is(dialog, .tool-page) > p {
   margin: 0 0 14px;
 }
 body:has(dialog[open]) {
@@ -1192,7 +1167,7 @@ body:has(dialog[open]) {
     display: none;
   }
   .search input,
-  dialog input {
+  :is(dialog, .tool-page) input {
     font-size: 16px;
   }
   .search input::placeholder {
@@ -1286,8 +1261,7 @@ button:disabled {
 .crumb,
 .work-actions,
 .order,
-.import-preview,
-.more-links {
+.import-preview {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1378,7 +1352,6 @@ button:disabled {
 .crumb button,
 .intro button:not(.primary, .secondary),
 .import-preview button,
-.more-links button,
 .work-media a {
   display: inline-flex;
   align-items: center;
@@ -1390,10 +1363,6 @@ button:disabled {
 }
 .crumb + .heading {
   margin-top: 10px;
-}
-.more-links {
-  gap: 20px;
-  margin-bottom: 12px;
 }
 .intro {
   margin: 0 0 18px;
@@ -1553,5 +1522,43 @@ button:disabled {
   }
   .heading h1 {
     font-size: 18px;
+  }
+}
+
+.tool-page {
+  margin-top: 20px;
+  max-width: 660px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.tool-page.directory {
+  max-width: 1040px;
+}
+.tool-page .tag-index button {
+  min-height: 42px;
+  font-size: 14px;
+  color: #59594f;
+}
+.tool-page .tag-index button:hover {
+  background: var(--soft-accent);
+}
+.crumb button {
+  min-height: 44px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.crumb button svg {
+  flex: none;
+}
+@media (max-width: 700px) {
+  .tool-page {
+    margin-top: 14px;
+    padding: 14px;
+  }
+  .crumb {
+    margin: 6px 0;
   }
 }

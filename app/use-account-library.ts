@@ -141,7 +141,7 @@ export function useAccountLibrary() {
       active &&
       !document.hidden &&
       !writing.current &&
-      !document.querySelector('dialog[open][aria-labelledby="panel-title"]');
+      !document.querySelector("[data-library-editor]");
     const refresh = async () => {
       if (reading || !canRefresh()) return;
       reading = true;

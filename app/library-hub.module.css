@@ -39,14 +39,6 @@
 .spacer {
   flex: 1;
 }
-.moreLinks {
-  flex-wrap: wrap;
-  row-gap: 6px;
-}
-.moreLinks button {
-  min-height: 42px;
-  white-space: nowrap;
-}
 .notice,
 .mobileCount,
 .new {
@@ -105,5 +97,168 @@
 @media (max-width: 700px) {
   .importButton {
     display: none;
+  }
+}
+
+.sideScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 20px -6px 8px;
+  padding: 3px 6px;
+  scrollbar-width: thin;
+}
+.settingsButton {
+  display: flex;
+  flex: none;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  padding: 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: #525349;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.settingsButton small {
+  display: block;
+  color: #727268;
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.settingsButton > svg {
+  flex: none;
+}
+.settingsButton:hover,
+.pageHeader button:hover,
+.shortcuts button:hover,
+.shortcuts summary:hover {
+  background: #efede6;
+}
+.settingsButton[aria-current] {
+  background: var(--soft-accent);
+  color: #863e25;
+  border-color: #ecd7c7;
+}
+.pageHeader h1 {
+  font-size: 21px;
+  font-weight: 650;
+  flex: 1;
+}
+.pageHeader button {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 10px;
+  font-size: 14px;
+  color: #87452d;
+  cursor: pointer;
+}
+.pageHeader button:first-child {
+  color: var(--ink);
+  margin-left: -10px;
+}
+.phone {
+  display: none;
+}
+.settingsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(272px, 1fr);
+  max-width: 960px;
+  align-items: start;
+  gap: 20px;
+  margin-top: 22px;
+}
+.shortcuts {
+  display: grid;
+  gap: 14px;
+}
+.shortcuts nav,
+.shortcuts details {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.shortcuts button,
+.shortcuts summary {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  min-height: 50px;
+  gap: 12px;
+  padding-inline: 17px;
+  font-size: 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.shortcuts summary::-webkit-details-marker {
+  display: none;
+}
+.shortcuts button:focus-visible,
+.shortcuts summary:focus-visible {
+  outline-offset: -3px;
+}
+.shortcuts button + button {
+  border-top: 1px solid var(--line);
+}
+.shortcuts svg {
+  width: 18px;
+  height: 18px;
+  color: #8b5136;
+}
+.shortcuts svg:last-child {
+  margin-left: auto;
+  color: #969487;
+  width: 16px;
+}
+.shortcuts .notice + svg {
+  margin-left: 0;
+}
+.shortcuts details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.shortcuts p {
+  margin: 0 17px 14px;
+  color: #636357;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.playlists {
+  max-width: 800px;
+  margin-top: 20px;
+}
+@media (max-width: 930px) {
+  .settingsGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin-top: 14px;
+  }
+}
+@media (max-width: 700px) {
+  .desktop {
+    display: none;
+  }
+  .phone {
+    display: inline;
+  }
+  .pageHeader h1 {
+    font-size: 18px;
+    text-align: center;
+  }
+  .pageHeader:not(:has(button + h1 + button))::after {
+    content: "";
+    width: 34px;
+  }
+  .pageHeader button:last-child {
+    margin-right: -10px;
+  }
+  .playlists {
+    margin-top: 14px;
   }
 }

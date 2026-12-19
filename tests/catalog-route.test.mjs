@@ -92,3 +92,18 @@ test("admin deep links cannot take arbitrary targets and ordinary browsing stays
     assert.deepEqual(parseCatalogRoute("#/work/%zz", admin), library);
   }
 });
+
+test("video actions require an encoded video id", () => {
+  for (const section of ["membership", "edit", "workTags", "share"]) {
+    const id = "a/b #1";
+    assert.deepEqual(parseCatalogRoute(catalogLink(section, id), false), {
+      section,
+      id,
+    });
+    assert.deepEqual(parseCatalogRoute(catalogLink(section), false), library);
+    assert.deepEqual(
+      parseCatalogRoute(catalogLink(section) + "/%zz", false),
+      library,
+    );
+  }
+});

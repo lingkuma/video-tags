@@ -72,6 +72,13 @@ export const messages = {
   popular: "常用属性",
   index: "属性标签",
   help: "使用说明",
+  settings: "设置",
+  me: "我",
+  back: "返回",
+  done: "完成",
+  accountTools: "账号、Telegram 与 API",
+  tools: "常用功能",
+  noAuthors: "还没有作者。",
   cloudHelp: "账号作品库",
   cloudText:
     "私人影片和标签、作者简介、播放列表和收藏仅自己可见。退出后会回到本机作品库。",
@@ -147,5 +154,5 @@ export const messages = {
   demo: "示例",
   selectTags: "按标签筛选",
   and: "同时匹配所选标签",
-  mobile: ["作品库", "收藏", "添加", "播放列表", "更多"],
+  mobile: ["作品库", "收藏", "添加", "播放列表", "我"],
 } as const;
