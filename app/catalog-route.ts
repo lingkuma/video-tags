@@ -1,6 +1,17 @@
 import { useSyncExternalStore } from "react";
 
+const pages = [
+  "settings",
+  "playlists",
+  "authors",
+  "index",
+  "channelImport",
+  "playlistImport",
+  "add",
+] as const;
+
 type Section =
+  | (typeof pages)[number]
   | "work"
   | "author"
   | "playlist"
@@ -45,6 +56,8 @@ export function canManageCatalog(
 export function parseCatalogRoute(hash: string, admin: boolean) {
   if (hash === "#/manage" && admin)
     return { section: "manage" as const, id: "" };
+  const page = pages.find((section) => hash === catalogLink(section));
+  if (page) return { section: page, id: "" };
   const match =
     /^#\/(work|author|playlist|saved|library|added|legacy|personal|private|updates)(?:\/([^/]+))?$/.exec(
       hash,

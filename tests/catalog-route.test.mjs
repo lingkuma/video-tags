@@ -16,6 +16,36 @@ const catalog = { loaded: true, admin: true, error: false };
 const manage = catalogLink("manage");
 const library = { section: "library", id: "" };
 
+test("settings and its child pages are addressable without an ID or admin access", () => {
+  for (const section of [
+    "settings",
+    "authors",
+    "index",
+    "channelImport",
+    "playlistImport",
+    "add",
+  ]) {
+    const hash = catalogLink(section);
+    assert.deepEqual(parseCatalogRoute(hash, false), { section, id: "" });
+    assert.deepEqual(parseCatalogRoute(hash + "/extra", true), library);
+  }
+});
+
+test("playlist overview and detail links stay distinct on return navigation", () => {
+  const id = "歌单/a #2";
+  const overview = catalogLink("playlists");
+  const detail = catalogLink("playlist", id);
+  assert.deepEqual(
+    [overview, detail, overview].map((hash) => parseCatalogRoute(hash, false)),
+    [
+      { section: "playlists", id: "" },
+      { section: "playlist", id },
+      { section: "playlists", id: "" },
+    ],
+  );
+  assert.deepEqual(parseCatalogRoute("#/playlists/extra", true), library);
+});
+
 test("management waits for an authenticated admin and the complete catalog, removing access on errors", () => {
   assert.deepEqual(
     parseCatalogRoute(manage, canManageCatalog(account, catalog)),
