@@ -1,0 +1,3 @@
+[auth.email.template.confirmation]
+subject = "【拾影】请验证您的邮箱，完成账号注册"
+content_path = "./supabase/templates/confirmation.html"
