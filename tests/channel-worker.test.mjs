@@ -54,6 +54,41 @@ test("worker reads and commits exactly one page using its claim", async () => {
   ]);
   assert.equal(calls.length, 2);
 });
+test("playlist claims keep their source kind and use the same lease for result submission", async () => {
+  const source = {
+    platform: "youtube",
+    channel: "PLabc123456789",
+    kind: "playlist",
+    cursor: null,
+  };
+  const page = {
+    name: "合集",
+    playlistId: source.channel,
+    total: 0,
+    items: [],
+    skipped: 0,
+    next: null,
+  };
+  const calls = [];
+  const result = await runWorker(
+    request(),
+    async (method, args) => {
+      if (method === "take_channel_ticket") return { ...source, id, lease };
+      calls.push([method, args]);
+      return true;
+    },
+    "sandbox-key",
+    async (input, options) => {
+      assert.deepEqual(input, source);
+      assert.equal(options.youtubeKey, "sandbox-key");
+      return page;
+    },
+  );
+  assert.deepEqual(await result.json(), { status: "processed" });
+  assert.deepEqual(calls, [
+    ["finish_channel_page", { p_id: id, p_lease: lease, p_page: page }],
+  ]);
+});
 test("operator source checks cannot publish, consume other jobs or expose video data", async () => {
   const calls = [];
   const result = await runWorker(

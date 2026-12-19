@@ -24,14 +24,21 @@ const youtubeHandle = z
   .regex(/^@[\p{L}\p{M}\p{N}_.·-]+$/u);
 const uid = z.string().regex(/^[1-9]\d{0,18}$/);
 const cursor = z.string().min(1).max(8191).nullable();
-const sourceSchema = z.discriminatedUnion("platform", [
-  z.object({
-    platform: z.literal("youtube"),
-    channel: z.union([youtubeChannel, youtubeHandle]),
-    cursor,
-  }),
-  z.object({ platform: z.literal("bilibili"), channel: uid, cursor }),
-]);
+const playlistId = z.string().regex(/^[A-Za-z0-9_-]{10,100}$/);
+const youtubeSource = z.union([youtubeChannel, youtubeHandle]);
+export const sourceFields = z.object({
+  platform: z.enum(["youtube", "bilibili"]),
+  kind: z.enum(["channel", "import", "watch", "poll", "playlist"]).optional(),
+  channel: z.string().min(1).max(120),
+});
+const sourceSchema = sourceFields
+  .extend({ cursor })
+  .refine(({ platform, kind, channel }) => {
+    if (kind === "playlist")
+      return platform === "youtube" && playlistId.safeParse(channel).success;
+    return (platform === "youtube" ? youtubeSource : uid).safeParse(channel)
+      .success;
+  });
 export type ChannelSource = z.infer<typeof sourceSchema>;
 
 const biliEnvelope = z.object({
@@ -159,22 +166,26 @@ const publicVideo = z.object({
   snippet: z.object({
     title: label,
     channelId: youtubeChannel,
+    channelTitle: label.optional(),
     publishedAt: z.iso.datetime().optional(),
   }),
   status: z.object({ privacyStatus: z.literal("public") }),
 });
 
-async function youtubeApi(
-  read: ReadSource,
-  channel: string,
-  cursor: string | null,
-  key: string,
-): Promise<ChannelPage> {
-  function get(resource: string, params: Record<string, string>) {
+function googleApi(read: ReadSource, key: string) {
+  return (resource: string, params: Record<string, string>) => {
     const url = new URL("https://www.googleapis.com/youtube/v3/" + resource);
     url.search = new URLSearchParams(params).toString();
     return read(url, { headers: { "X-Goog-Api-Key": key } }).then(json);
-  }
+  };
+}
+type GoogleApi = ReturnType<typeof googleApi>;
+
+async function youtubeApi(
+  get: GoogleApi,
+  channel: string,
+  cursor: string | null,
+): Promise<ChannelPage> {
   const resume =
     cursor === null
       ? null
@@ -206,45 +217,14 @@ async function youtubeApi(
     )
       fail("upstream_error");
   }
-  const result = playlist.parse(
-    await get("playlistItems", {
-      part: "contentDetails",
-      playlistId: "UU" + id.slice(2),
-      maxResults: "50",
-      ...(resume ? { pageToken: resume.page } : {}),
-    }),
+  const { result, videos } = await youtubeItems(
+    get,
+    "UU" + id.slice(2),
+    resume?.page,
   );
-  if (
-    result.nextPageToken &&
-    (result.nextPageToken === resume?.page || result.items.length === 0)
-  )
-    fail("upstream_error");
-  const ids = result.items.flatMap((raw) => {
-    const parsed = entry.safeParse(raw);
-    return parsed.success ? [parsed.data.contentDetails.videoId] : [];
-  });
-  if (result.items.length && !ids.length) fail("upstream_error");
-  const found = new Map<string, Video>();
-  if (ids.length) {
-    const videos = z.object({ items: z.array(z.unknown()).max(50) }).parse(
-      await get("videos", {
-        part: "snippet,status",
-        id: ids.join(","),
-      }),
-    );
-    for (const raw of videos.items) {
-      const parsed = publicVideo.safeParse(raw);
-      if (parsed.success && parsed.data.snippet.channelId === id)
-        found.set(parsed.data.id, {
-          id: parsed.data.id,
-          title: parsed.data.snippet.title,
-          creator: name,
-          image: "",
-          publishedAt: parsed.data.snippet.publishedAt ?? null,
-        });
-    }
-  }
-  const items = [...new Set(ids)].flatMap((v) => found.get(v) ?? []);
+  const items = videos
+    .filter((v) => v.snippet.channelId === id)
+    .map((v) => youtubeVideo(v, name));
   return {
     channelId: id,
     name,
@@ -257,23 +237,135 @@ async function youtubeApi(
   };
 }
 
+function youtubeVideo(v: z.infer<typeof publicVideo>, creator: string): Video {
+  return {
+    id: v.id,
+    title: v.snippet.title,
+    creator,
+    image: "",
+    publishedAt: v.snippet.publishedAt ?? null,
+  };
+}
+
+// videos.list can change the order or omit inaccessible entries. Reconstruct
+// the original order from playlistItems and never include unrelated results.
+async function youtubeItems(
+  get: GoogleApi,
+  playlistId: string,
+  pageToken?: string,
+) {
+  const result = playlist.parse(
+    await get("playlistItems", {
+      part: "contentDetails",
+      playlistId,
+      maxResults: "50",
+      ...(pageToken ? { pageToken } : {}),
+    }),
+  );
+  if (
+    result.nextPageToken &&
+    (result.nextPageToken === pageToken || result.items.length === 0)
+  )
+    fail("upstream_error");
+  const ids = result.items.flatMap((raw) => {
+    const parsed = entry.safeParse(raw);
+    return parsed.success ? [parsed.data.contentDetails.videoId] : [];
+  });
+  if (result.items.length && !ids.length) fail("upstream_error");
+  const found = new Map<string, z.infer<typeof publicVideo>>();
+  const uniqueIds = [...new Set(ids)];
+  if (ids.length) {
+    const videos = z.object({ items: z.array(z.unknown()).max(50) }).parse(
+      await get("videos", {
+        part: "snippet,status",
+        id: uniqueIds.join(","),
+      }),
+    );
+    for (const raw of videos.items) {
+      const parsed = publicVideo.safeParse(raw);
+      if (parsed.success) found.set(parsed.data.id, parsed.data);
+    }
+  }
+  return { result, videos: uniqueIds.flatMap((id) => found.get(id) ?? []) };
+}
+
+const playlistInfo = z.object({
+  id: z.string(),
+  snippet: z.object({ title: label }),
+  status: z.object({ privacyStatus: z.string() }),
+});
+
+async function youtubePlaylist(
+  get: GoogleApi,
+  playlistId: string,
+  cursor: string | null,
+) {
+  const resume =
+    cursor === null
+      ? null
+      : parseCursor(
+          cursor,
+          z.object({
+            playlistId: z.literal(playlistId),
+            page: youtubeToken,
+            seen: z.number().int().nonnegative(),
+          }),
+        );
+  // Recheck visibility when a paused job resumes, even if the ID is unchanged.
+  const info = z
+    .object({ items: z.array(playlistInfo).max(1) })
+    .parse(await get("playlists", { part: "snippet,status", id: playlistId }))
+    .items[0];
+  if (!info || info.status.privacyStatus !== "public") fail("not_found");
+  if (info.id !== playlistId) fail("invalid_response");
+  const { result, videos } = await youtubeItems(get, playlistId, resume?.page);
+  const seen = (resume?.seen ?? 0) + result.items.length;
+  if (!result.nextPageToken && seen < result.pageInfo.totalResults)
+    fail("incomplete");
+  if (result.nextPageToken && seen >= result.pageInfo.totalResults)
+    fail("invalid_response");
+  const items = videos.flatMap((v) =>
+    v.snippet.channelTitle
+      ? [
+          {
+            ...youtubeVideo(v, v.snippet.channelTitle),
+            channelId: v.snippet.channelId,
+          },
+        ]
+      : [],
+  );
+  return {
+    playlistId,
+    name: info.snippet.title,
+    total: result.pageInfo.totalResults,
+    items,
+    next: result.nextPageToken
+      ? encodeCursor({ playlistId, page: result.nextPageToken, seen })
+      : null,
+    skipped: result.items.length - items.length,
+  };
+}
+
 export async function fetchChannelPage(
   input: ChannelSource,
   options: { youtubeKey?: string; fetch?: typeof fetch } = {},
-): Promise<ChannelPage> {
+) {
   const parsed = sourceSchema.safeParse(input);
   if (!parsed.success) fail("invalid_channel");
   const { platform, channel, cursor } = parsed.data;
   const read = makeReader(options.fetch ?? fetch);
   try {
     if (platform === "bilibili") return await bilibili(read, channel, cursor);
+    const key = options.youtubeKey?.trim();
+    if (parsed.data.kind === "playlist") {
+      if (!key) fail("youtube_key");
+      return await youtubePlaylist(googleApi(read, key), channel, cursor);
+    }
     // Keep an in-progress job on its original pagination protocol.
-    if (
-      cursor === null ? !options.youtubeKey?.trim() : cursor.startsWith("web:")
-    )
+    if (cursor === null ? !key : cursor.startsWith("web:"))
       return await fetchPublicUploads(read, channel, cursor);
-    if (!options.youtubeKey?.trim()) fail("youtube_key");
-    return await youtubeApi(read, channel, cursor, options.youtubeKey.trim());
+    if (!key) fail("youtube_key");
+    return await youtubeApi(googleApi(read, key), channel, cursor);
   } catch (error) {
     if (error instanceof ChannelError) throw error;
     fail("upstream_error");

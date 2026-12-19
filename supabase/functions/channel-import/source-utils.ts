@@ -121,6 +121,11 @@ export function makeReader(request: typeof fetch) {
         const data = googleError.safeParse(json(await readBody(response)));
         const reason = data.data?.error.errors[0]?.reason;
         if (reason === "invalidPageToken") fail("invalid_cursor");
+        if (
+          reason === "playlistItemsNotAccessible" ||
+          reason === "playlistNotFound"
+        )
+          fail("not_found");
         if (reason === "quotaExceeded" || reason === "dailyLimitExceeded")
           fail("quota_exceeded");
         if (

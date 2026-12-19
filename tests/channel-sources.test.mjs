@@ -93,6 +93,149 @@ test("Data API loads public videos only, in uploads order, with one videos reque
   }
 });
 
+const playlistId = "PL12-3456789_abcd";
+const listSource = {
+  platform: "youtube",
+  kind: "playlist",
+  channel: playlistId,
+  cursor: null,
+};
+const listInfo = (privacyStatus = "public") => ({
+  items: [
+    {
+      id: playlistId,
+      snippet: { title: "音乐精选" },
+      status: { privacyStatus },
+    },
+  ],
+});
+const listPage = (ids, totalResults = ids.length, nextPageToken) => ({
+  items: ids.map((n) => ({ contentDetails: { videoId: vid(n) } })),
+  pageInfo: { totalResults },
+  nextPageToken,
+});
+
+test("public playlists keep each video's channel, title and list order across pages", async () => {
+  const video = (n, privacyStatus = "public") => ({
+    id: vid(n),
+    snippet: {
+      title: "歌曲 " + n,
+      channelTitle: "歌手 " + n,
+      channelId: "UC" + String(n).padStart(22, "0"),
+      publishedAt,
+    },
+    status: { privacyStatus },
+  });
+  const api = mock(
+    listInfo(),
+    listPage([3, 2, 3, 4, 5, 6], 7, "next"),
+    {
+      items: [
+        video(2),
+        video(6, "unlisted"),
+        video(4, "private"),
+        video(3),
+        video(7),
+      ],
+    },
+    listInfo(),
+    listPage([1], 7),
+    { items: [video(1)] },
+  );
+  const options = { ...api, youtubeKey: "sandbox-key" };
+  const first = await fetchChannelPage(listSource, options);
+  assert.equal(first.name, "音乐精选");
+  assert.equal(first.playlistId, playlistId);
+  assert.equal(first.total, 7);
+  assert.equal(first.skipped, 4);
+  assert.deepEqual(
+    first.items,
+    [3, 2].map((n) => ({
+      id: vid(n),
+      title: "歌曲 " + n,
+      creator: "歌手 " + n,
+      channelId: video(n).snippet.channelId,
+      image: "",
+      publishedAt,
+    })),
+  );
+  assert.ok(first.next && !first.next.includes(options.youtubeKey));
+  const last = await fetchChannelPage(
+    { ...listSource, cursor: first.next },
+    options,
+  );
+  assert.equal(last.next, null);
+  assert.equal(last.items[0].id, vid(1));
+  assert.equal(api.calls[0].url.searchParams.get("id"), playlistId);
+  assert.equal(api.calls[1].url.searchParams.get("playlistId"), playlistId);
+  assert.equal(
+    api.calls[2].url.searchParams.get("id"),
+    [3, 2, 4, 5, 6].map(vid).join(","),
+  );
+  assert.equal(api.calls[4].url.searchParams.get("pageToken"), "next");
+  assert.ok(
+    api.calls.every(
+      ({ url, init }) =>
+        url.origin === "https://www.googleapis.com" &&
+        !url.href.includes(options.youtubeKey) &&
+        init.headers["X-Goog-Api-Key"] === options.youtubeKey,
+    ),
+  );
+});
+
+test("playlists reject wrong sources, missing keys and cursors for another list without network calls", async () => {
+  const api = mock();
+  await assert.rejects(fetchChannelPage(listSource, api), {
+    code: "youtube_key",
+  });
+  const options = { ...api, youtubeKey: "sandbox-key" };
+  for (const input of [
+    { ...listSource, platform: "bilibili", channel: "12345" },
+    {
+      ...listSource,
+      channel: "https://youtube.com/playlist?list=" + playlistId,
+    },
+    { ...listSource, channel: "A".repeat(101) },
+    {
+      ...listSource,
+      cursor: JSON.stringify({ playlistId: "PLother", page: "next", seen: 1 }),
+    },
+  ])
+    await assert.rejects(fetchChannelPage(input, options));
+  assert.equal(api.calls.length, 0);
+});
+
+test("playlists recheck visibility on resume and distinguish an empty list from a partial response", async () => {
+  const cursor = JSON.stringify({ playlistId, page: "next", seen: 1 });
+  for (const response of [
+    listInfo("private"),
+    listInfo("unlisted"),
+    { items: [] },
+    Response.json(
+      { error: { errors: [{ reason: "playlistItemsNotAccessible" }] } },
+      { status: 403 },
+    ),
+  ]) {
+    const api = mock(response);
+    await assert.rejects(
+      fetchChannelPage(
+        { ...listSource, cursor },
+        { ...api, youtubeKey: "sandbox-key" },
+      ),
+      { code: "not_found" },
+    );
+    assert.equal(api.calls.length, 1);
+  }
+  const api = mock(listInfo(), listPage([]), listInfo(), listPage([], 10));
+  const options = { ...api, youtubeKey: "sandbox-key" };
+  const empty = await fetchChannelPage(listSource, options);
+  assert.equal(empty.next, null);
+  assert.deepEqual(empty.items, []);
+  await assert.rejects(fetchChannelPage(listSource, options), {
+    code: "incomplete",
+  });
+});
+
 function html(data) {
   return (
     "<script>var ytInitialData = " +

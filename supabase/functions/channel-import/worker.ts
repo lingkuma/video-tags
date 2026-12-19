@@ -1,12 +1,10 @@
 import { z } from "zod";
-import { fetchChannelPage } from "./sources.ts";
+import { fetchChannelPage, sourceFields } from "./sources.ts";
 
 type Rpc = (name: string, params: Record<string, unknown>) => Promise<unknown>;
-const claimSchema = z.object({
+const claimSchema = sourceFields.extend({
   id: z.uuid(),
   lease: z.uuid(),
-  platform: z.enum(["youtube", "bilibili"]),
-  channel: z.string().min(1).max(120),
   cursor: z.string().max(8192).nullable(),
 });
 const codeSchema = z.enum([
@@ -48,9 +46,7 @@ export async function runWorker(
     const claimed = await rpc("take_channel_ticket", { p_ticket: token.data });
     if (claimed === null) return new Response(null, { status: 403 });
     if (claimed === "idle") return Response.json({ status: "idle" });
-    const probe = z
-      .object({ probe: claimSchema.pick({ platform: true, channel: true }) })
-      .safeParse(claimed);
+    const probe = z.object({ probe: sourceFields }).safeParse(claimed);
     if (probe.success) {
       try {
         const page = await readPage(
@@ -79,7 +75,12 @@ export async function runWorker(
     let page;
     try {
       page = await readPage(
-        { platform: job.platform, channel: job.channel, cursor: job.cursor },
+        {
+          platform: job.platform,
+          channel: job.channel,
+          cursor: job.cursor,
+          ...(job.kind ? { kind: job.kind } : {}),
+        },
         { youtubeKey },
       );
     } catch (error) {
