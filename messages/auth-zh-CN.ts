@@ -25,7 +25,8 @@ export const authMessages = {
     logout: "我的账号",
   },
   unconfigured: "本站尚未连接账号服务。你可以继续使用本机视频库。",
-  confirmEmail: "请查看邮箱，点击确认链接完成注册。如果已经注册，请直接登录。",
+  confirmEmail:
+    "请查收 Supabase 发来的「Confirm your email address」邮件，点击邮件中的链接完成拾影注册。没找到？请检查垃圾邮件。已注册可直接登录。",
   resetSent:
     "如果邮箱已注册，你会收到重置密码的邮件。请点击邮件里的链接设置新密码。",
   updated: "新密码已保存。",
