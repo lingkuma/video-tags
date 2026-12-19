@@ -18,11 +18,6 @@
   gap: 9px;
 }
 
-.section + .section {
-  border-top: 1px solid var(--line);
-  padding-top: 18px;
-}
-
 .section h3 {
   display: inline-flex;
   align-items: center;
@@ -150,8 +145,6 @@
 }
 
 .confirm {
-  position: sticky;
-  bottom: 0;
   background: var(--soft-accent);
   box-shadow: 0 0 0 5px var(--surface);
 }

@@ -1,31 +1,107 @@
-.trigger {
-  display: inline-flex;
-  min-height: 43px;
-  min-width: 64px;
-  flex: 0 0 auto;
+.account {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: clamp(14px, 2vw, 22px);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.sections {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1fr;
+  border-radius: 11px;
+  background: #efeee7;
+  padding: 3px;
+}
+
+.sections button {
+  display: flex;
+  min-height: 44px;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface);
-  padding-inline: 11px;
+  gap: 5px;
+  border-radius: 8px;
   color: #57584f;
   cursor: pointer;
   font-size: 13px;
   font-weight: 650;
 }
 
-.trigger:hover {
-  background: #f1ece4;
+.sections button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 4px #3836301a;
+  color: #8a4029;
 }
 
-.dialog {
-  width: min(410px, calc(100% - 28px));
+.binding {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
 }
 
-.uploadDialog {
-  width: min(484px, calc(100% - 28px));
+.account h2 {
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.content:not(:first-child) {
+  margin-top: 16px;
+}
+
+.content > p {
+  margin: 8px 0 14px;
+  color: #626359;
+  line-height: 1.6;
+}
+
+.content form {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.content label {
+  display: grid;
+  gap: 6px;
+  color: #55564e;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.content input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  padding: 0 11px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.content label small {
+  color: #69695f;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.content a {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  color: #975b40;
+}
+
+.content a svg {
+  width: 16px;
+  height: 16px;
 }
 
 .full {
@@ -36,10 +112,6 @@
   margin-top: 12px;
 }
 
-.email {
-  overflow-wrap: anywhere;
-}
-
 .links {
   display: flex;
   flex-wrap: wrap;
@@ -47,7 +119,8 @@
   margin-top: 8px;
 }
 
-.links button {
+.links button,
+.binding button {
   min-height: 44px;
   padding-inline: 4px;
   color: #80503d;
@@ -57,12 +130,11 @@
   text-underline-offset: 3px;
 }
 
-.dialog .syncing {
+.content .syncing {
   margin: 10px 0 0;
 }
 
-.dialog .notice,
-.uploadDialog .notice {
+.content .notice {
   margin: 10px 0 0;
   border-radius: 8px;
   background: #eeeee5;
@@ -70,23 +142,13 @@
   color: #4d5948;
 }
 
-.dialog .error,
-.uploadDialog .error {
+.content .error {
   background: #f9eae3;
   color: #8c3d2a;
 }
 
-@media (max-width: 700px) {
-  .trigger {
-    min-height: 44px;
-    min-width: 44px;
-    padding-inline: 7px;
-    font-size: 12px;
-  }
-}
-
 @media (max-width: 359px) {
-  .trigger svg {
+  .sections svg {
     display: none;
   }
 }

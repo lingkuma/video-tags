@@ -1,5 +1,10 @@
 export const uploadMessages = {
-  title: "Telegram 与 API",
+  telegram: "Telegram",
+  api: "API",
+  signIn: {
+    telegram: "登录后可绑定 Telegram，向机器人发送视频链接即可添加到拾影。",
+    api: "登录后可创建上传密钥，使用 API 添加视频。",
+  },
   bind: "绑定 Telegram",
   login: "请先登录拾影，再确认绑定。新用户验证邮箱后，请回到本页继续。",
   switch: "切换账号",
@@ -51,7 +56,7 @@ export const uploadMessages = {
   error: {
     invalid_binding: "绑定链接已过期或失效。请回到机器人私聊获取新链接。",
     already_bound:
-      "其中一个账号已有绑定。请先核对账号，在「Telegram 与 API」中解除原绑定。",
+      "其中一个账号已有绑定。请先核对账号，在「Telegram」中解除原绑定。",
     account_changed: "当前登录账号已变更，请重新打开账号设置。",
     not_bound: "当前账号已解除绑定，请重新读取。",
     email_unverified: "请先验证拾影账号的邮箱，再继续操作。",

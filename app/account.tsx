@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
-import { LogOut, Send, ShieldCheck, UserRound, X } from "lucide-react";
+import { KeyRound, LogOut, Send, ShieldCheck, UserRound } from "lucide-react";
 import { getSupabase } from "@/lib/supabase/browser";
 import { authMessages as m } from "@/messages/auth-zh-CN";
 import { uploaderMessages } from "@/messages/uploader";
@@ -22,6 +22,13 @@ const submitLabels = {
 };
 
 type Entry = "login" | "signup" | "forgot";
+const sections = [
+  ["account", m.account, UserRound],
+  ["telegram", uploads.telegram, Send],
+  ["api", uploads.api, KeyRound],
+] as const;
+type Section = (typeof sections)[number][0];
+
 type Props = {
   binding: ReturnType<typeof useTelegramBinding>;
   user: User | null;
@@ -45,36 +52,29 @@ export function Account({
   nickname,
   admin,
 }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const activeRequest = useRef(false);
   const id = useId();
   const [entry, setEntry] = useState<Entry>("login");
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
-  const [showUploads, setShowUploads] = useState<"settings" | "linked">();
+  const [selected, setSelected] = useState<Section>("account");
+  const [justBound, setJustBound] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const mode = recovery && user ? "reset" : user ? "logout" : entry;
   const bindingOpen = binding.token !== null && !recovery;
-  const uploadOpen = mode === "logout" && (showUploads || bindingOpen);
-
-  useEffect(() => {
-    if (
-      ready &&
-      ((recovery && user) || bindingOpen) &&
-      dialog.current &&
-      !dialog.current.open
-    ) {
-      dialog.current.showModal();
-    }
-  }, [ready, recovery, user, bindingOpen]);
+  const section = recovery ? "account" : bindingOpen ? "telegram" : selected;
 
   function go(next: Entry) {
     setEntry(next);
     setNotice(undefined);
   }
 
-  function show() {
-    dialog.current?.showModal();
+  function select(next: Section) {
+    if (bindingOpen) binding.dismiss();
+    setSelected(next);
+    setJustBound(false);
+    go("login");
   }
 
   async function submit(action: Action, fields = new FormData()) {
@@ -106,10 +106,8 @@ export function Account({
       if (action === "reset" || (recovery && action === "logout"))
         onRecovered();
       if (result.notice) {
-        dialog.current?.querySelector("form")?.reset();
+        form.current?.reset();
         setNotice({ text: m[result.notice] });
-      } else if (action !== "google" && !bindingOpen) {
-        dialog.current?.close();
       }
     } finally {
       activeRequest.current = false;
@@ -122,79 +120,60 @@ export function Account({
     if (mode !== "logout") void submit(mode, new FormData(event.currentTarget));
   }
 
-  const trigger = !ready
-    ? m.checking
-    : mode === "reset"
-      ? m.title.reset
-      : user
-        ? m.account
-        : m.login;
   return (
-    <>
-      <button
-        type="button"
-        className={s.trigger}
-        aria-haspopup="dialog"
-        aria-controls={id}
-        disabled={!ready}
-        onClick={show}
-      >
-        <UserRound size={17} aria-hidden="true" />
-        <span>{trigger}</span>
-      </button>
-
-      <dialog
-        id={id}
-        ref={dialog}
-        className={uploadOpen ? s.uploadDialog : s.dialog}
-        aria-labelledby={`${id}-title`}
-        onCancel={(event) => {
-          if (activeRequest.current || pending) event.preventDefault();
-        }}
-        onClose={(event) => {
-          event.currentTarget.querySelector("form")?.reset();
-          go("login");
-          setEmail("");
-          setShowUploads(undefined);
-          if (bindingOpen) binding.dismiss();
-        }}
-      >
-        <div className="dialog-head">
-          <h2 id={`${id}-title`}>
-            {!configured
-              ? m.account
-              : bindingOpen
-                ? uploads.bind
-                : uploadOpen
-                  ? uploads.title
-                  : m.title[mode]}
-          </h2>
+    <section className={s.account} aria-label={m.account}>
+      {bindingOpen ? (
+        <div className={s.binding}>
+          <h2>{uploads.bind}</h2>
           <button
             type="button"
-            aria-label={m.close}
             disabled={pending}
-            onClick={() => dialog.current?.close()}
+            onClick={() => select("telegram")}
           >
-            <X size={18} aria-hidden="true" />
+            {uploads.cancel}
           </button>
         </div>
-
-        {!configured ? (
+      ) : (
+        !recovery && (
+          <div className={s.sections} role="group" aria-label={m.account}>
+            {sections.map(([key, label, Icon]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={section === key}
+                disabled={pending || !ready}
+                onClick={() => {
+                  if (section !== key) select(key);
+                }}
+              >
+                <Icon size={16} aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+        )
+      )}
+      <div className={s.content}>
+        {!ready ? (
+          <p role="status">{m.checking}</p>
+        ) : !configured ? (
           <p>{m.unconfigured}</p>
         ) : bindingOpen && !binding.token ? (
           <InvalidBinding />
-        ) : uploadOpen && user ? (
+        ) : section !== "account" && user ? (
           <ExternalUploads
-            key={binding.token ?? "settings"}
+            key={binding.token ?? section}
+            section={section}
             user={user}
             token={binding.token}
             busy={busy}
             pending={pending}
             setPending={setPending}
-            justBound={showUploads === "linked"}
+            justBound={justBound}
             onSwitch={() => void submit("logout")}
             onBound={() => {
-              setShowUploads("linked");
+              setSelected("telegram");
+              setJustBound(true);
               setNotice(undefined);
               binding.dismiss();
             }}
@@ -217,19 +196,7 @@ export function Account({
                 )}
               </div>
             )}
-            {user?.email && <p className={s.email}>{user.email}</p>}
-            <button
-              type="button"
-              className={`primary ${s.full}`}
-              disabled={pending}
-              onClick={() => {
-                setNotice(undefined);
-                setShowUploads("settings");
-              }}
-            >
-              <Send size={16} aria-hidden="true" />
-              {uploads.title}
-            </button>
+            {user?.email && <p>{user.email}</p>}
             <button
               type="button"
               className={`secondary ${s.full}`}
@@ -247,8 +214,14 @@ export function Account({
           </>
         ) : (
           <>
-            {bindingOpen && <p>{uploads.login}</p>}
+            <h2>{m.title[mode]}</h2>
+            {bindingOpen ? (
+              <p>{uploads.login}</p>
+            ) : (
+              section !== "account" && <p>{uploads.signIn[section]}</p>
+            )}
             <form
+              ref={form}
               key={mode}
               method="post"
               noValidate
@@ -356,7 +329,7 @@ export function Account({
             {notice.text}
           </p>
         )}
-      </dialog>
-    </>
+      </div>
+    </section>
   );
 }

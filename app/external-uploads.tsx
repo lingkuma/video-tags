@@ -106,6 +106,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 }
 
 type Props = {
+  section: "telegram" | "api";
   user: User;
   token: string | null;
   onBound: () => void;
@@ -122,6 +123,7 @@ type Result =
   | { error: string };
 
 export function ExternalUploads({
+  section,
   user,
   token,
   onBound,
@@ -296,119 +298,118 @@ export function ExternalUploads({
             </button>
           </div>
         </div>
+      ) : settings && section === "telegram" ? (
+        <section className={s.section}>
+          <div className={s.row}>
+            <h3>
+              <Send size={16} aria-hidden="true" />
+              Telegram
+            </h3>
+            {telegram && (
+              <button
+                type="button"
+                className={s.danger}
+                disabled={disabled}
+                onClick={() => setAsk("unlink")}
+              >
+                {m.unlink}
+              </button>
+            )}
+          </div>
+          {telegram ? (
+            <>
+              <Identity person={telegram} />
+              <div className={s.row}>
+                <span>{m.visibility}</span>
+                <div
+                  role="group"
+                  aria-label={m.visibility}
+                  className={s.options}
+                >
+                  {(["public", "private"] as const).map((visibility) => (
+                    <button
+                      key={visibility}
+                      type="button"
+                      disabled={disabled}
+                      aria-pressed={visibility === telegram.visibility}
+                      onClick={() => {
+                        if (visibility !== telegram.visibility)
+                          void change({ action: "visibility", visibility });
+                      }}
+                    >
+                      {visibility === "public" ? (
+                        <Globe2 size={14} aria-hidden="true" />
+                      ) : (
+                        <LockKeyhole size={14} aria-hidden="true" />
+                      )}
+                      {m[visibility]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p>{m.caution}</p>
+            </>
+          ) : (
+            <p>{m.intro}</p>
+          )}
+          <BotLink />
+        </section>
       ) : settings ? (
-        <>
-          <section className={s.section}>
+        <section className={s.section}>
+          <h3>
+            <KeyRound size={16} aria-hidden="true" />
+            {m.key}
+          </h3>
+          <p>{m.keyIntro}</p>
+          {key && (
+            <div>
+              <code>{key.prefix}…</code>
+              <p>
+                {m.created(time(key.createdAt))} ·{" "}
+                {key.lastUsedAt ? m.lastUsed(time(key.lastUsedAt)) : m.unused}
+              </p>
+            </div>
+          )}
+          {!secret && (
             <div className={s.row}>
-              <h3>
-                <Send size={16} aria-hidden="true" />
-                Telegram
-              </h3>
-              {telegram && (
+              {key ? (
+                <>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={disabled}
+                    onClick={() => setAsk("rotate")}
+                  >
+                    {m.rotate}
+                  </button>
+                  <button
+                    type="button"
+                    className={s.danger}
+                    disabled={disabled}
+                    onClick={() => setAsk("revoke")}
+                  >
+                    {m.revoke}
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
-                  className={s.danger}
+                  className="primary"
                   disabled={disabled}
-                  onClick={() => setAsk("unlink")}
+                  onClick={() => change({ action: "rotate" })}
                 >
-                  {m.unlink}
+                  {m.create}
                 </button>
               )}
             </div>
-            {telegram ? (
-              <>
-                <Identity person={telegram} />
-                <div className={s.row}>
-                  <span>{m.visibility}</span>
-                  <div
-                    role="group"
-                    aria-label={m.visibility}
-                    className={s.options}
-                  >
-                    {(["public", "private"] as const).map((visibility) => (
-                      <button
-                        key={visibility}
-                        type="button"
-                        disabled={disabled}
-                        aria-pressed={visibility === telegram.visibility}
-                        onClick={() => {
-                          if (visibility !== telegram.visibility)
-                            void change({ action: "visibility", visibility });
-                        }}
-                      >
-                        {visibility === "public" ? (
-                          <Globe2 size={14} aria-hidden="true" />
-                        ) : (
-                          <LockKeyhole size={14} aria-hidden="true" />
-                        )}
-                        {m[visibility]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <p>{m.caution}</p>
-              </>
-            ) : (
-              <p>{m.intro}</p>
-            )}
-            <BotLink />
-          </section>
-          <section className={s.section}>
-            <h3>
-              <KeyRound size={16} aria-hidden="true" />
-              {m.key}
-            </h3>
-            <p>{m.keyIntro}</p>
-            {key && (
-              <div>
-                <code>{key.prefix}…</code>
-                <p>
-                  {m.created(time(key.createdAt))} ·{" "}
-                  {key.lastUsedAt ? m.lastUsed(time(key.lastUsedAt)) : m.unused}
-                </p>
-              </div>
-            )}
-            {!secret && (
-              <div className={s.row}>
-                {key ? (
-                  <>
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={disabled}
-                      onClick={() => setAsk("rotate")}
-                    >
-                      {m.rotate}
-                    </button>
-                    <button
-                      type="button"
-                      className={s.danger}
-                      disabled={disabled}
-                      onClick={() => setAsk("revoke")}
-                    >
-                      {m.revoke}
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={disabled}
-                    onClick={() => change({ action: "rotate" })}
-                  >
-                    {m.create}
-                  </button>
-                )}
-              </div>
-            )}
-            <details>
-              <summary>{m.example}</summary>
-              <pre>{example}</pre>
-              <p>{m.exampleHint}</p>
-              <CopyButton value={endpoint} label={m.copyEndpoint} />
-            </details>
-          </section>
-        </>
+          )}
+          <details>
+            <summary>{m.example}</summary>
+            <pre>{example}</pre>
+            <p>{m.exampleHint}</p>
+            <CopyButton value={endpoint} label={m.copyEndpoint} />
+          </details>
+        </section>
       ) : null}
       {ask && (
         <div className={s.confirm}>
