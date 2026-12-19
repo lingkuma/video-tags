@@ -51,9 +51,9 @@ import { useAccountLibrary } from "./use-account-library";
 import { Editor } from "./editor";
 import { DensitySwitch } from "./density";
 import { AddMode, QueueStatus, useImports } from "./channel-import";
-import { FollowedChannels } from "./followed-channels";
+import { FollowedChannels, UpdateCards } from "./followed-channels";
 import { useChannelFeed } from "./use-channel-feed";
-import { summarizeFeed } from "@/lib/channel-feed";
+import { summarizeFeed, updateVideo } from "@/lib/channel-feed";
 import { feedMessages } from "@/messages/channel-feed";
 import hub from "./library-hub.module.css";
 import { LibrarySwitch } from "./library-switch";
@@ -189,25 +189,25 @@ function LibraryView({
   const { storageStatus, cloudStatus, user } = store;
   const catalog = useCatalog(store.ready, store.configured, user?.id);
   const admin = canManageCatalog(store, catalog);
-  const feed = useChannelFeed(
-    store.ready && store.configured,
-    user?.id,
-    catalog.refresh,
+  const { section, id, from } = useCatalogRoute(admin);
+  const [showAlert, setShowAlert] = useState(false);
+  const feed = useChannelFeed(store.ready && store.configured, user?.id, () =>
+    setShowAlert(section !== "updates"),
   );
   const { unread, followed } = summarizeFeed(feed, "");
   const following = new Set(followed.map((c) => c.id));
-  const unreadIds = new Set(
-    feed.updates.filter((u) => u.unread).map((u) => u.work_id),
-  );
   const [selectedChannel, setSelectedChannel] = useState<string | null>(null);
   const filterChannel =
     selectedChannel && following.has(selectedChannel) ? selectedChannel : null;
   const refreshCatalog = catalog.refresh;
   const refreshFeed = feed.refresh;
-  const refreshImports = useCallback(() => {
-    void refreshCatalog();
-    void refreshFeed();
-  }, [refreshCatalog, refreshFeed]);
+  const refreshImports = useCallback(
+    (catalogChanged: boolean) => {
+      if (catalogChanged) void refreshCatalog();
+      void refreshFeed();
+    },
+    [refreshCatalog, refreshFeed],
+  );
   const queue = useImports(!!user && !store.recovery, refreshImports);
 
   const [submitting, setSubmitting] = useState(false);
@@ -240,7 +240,6 @@ function LibraryView({
     }
     store.update(snapshot);
   }
-  const { section, id, from } = useCatalogRoute(admin);
   const pageTitle = (pageTitles as Partial<Record<Section, string>>)[section];
   const importing = section === "channelImport" || section === "playlistImport";
   const importKind = section === "playlistImport" ? "playlist" : "channel";
@@ -275,11 +274,6 @@ function LibraryView({
         : undefined;
   const record =
     work && section !== "private" ? records.get(work.id) : undefined;
-  const unreadWork = record && unreadIds.has(id) ? id : null;
-  const markRead = feed.markRead;
-  useEffect(() => {
-    if (unreadWork) void markRead(unreadWork);
-  }, [unreadWork, markRead]);
   const authors = new Map<string, string>();
   for (const { creator } of [...authorNotes, ...publicVideos, ...privateVideos])
     if (creator.trim()) authors.set(authorKey(creator), creator);
@@ -343,10 +337,12 @@ function LibraryView({
   const { savedIds } = data;
   const lists = {
     library: publicVideos,
-    updates: feed.updates.flatMap((row) => {
-      if (filterChannel && row.channel_id !== filterChannel) return [];
-      return records.get(row.work_id)?.video ?? [];
-    }),
+    updates:
+      tab === "updates"
+        ? feed.updates
+            .filter((row) => !filterChannel || row.channel_id === filterChannel)
+            .map(updateVideo)
+        : [],
     saved: personalVideos.filter((video) => savedIds.includes(video.id)),
     added: publicVideos.filter((v) => records.get(v.id)?.mine),
     personal: privateVideos,
@@ -390,6 +386,7 @@ function LibraryView({
   const [range, setRange] = useState({ key: "", size: 48 });
   const visibleCount = range.key === resultKey ? range.size : 48;
   const visibleResults = results.slice(0, visibleCount);
+  const libraryResults = tab === "updates" ? [] : visibleResults;
   function move(from: string, to: string) {
     if (!playlist || !editable || from === to) return;
     const videoIds = [...playlist.videoIds];
@@ -421,6 +418,10 @@ function LibraryView({
     setNotice("");
     setPublishError("");
     if (nextTab === "add") setChoice("public");
+    if (nextTab === "updates") {
+      setShowAlert(false);
+      setSelectedChannel(null);
+    }
     // Contextual tools return to the same filtered result set.
     if (!["membership", "workTags", "edit", "share", "index"].includes(nextTab))
       clearFilters();
@@ -805,6 +806,18 @@ function LibraryView({
         )}
 
         <QueueStatus queue={queue} onOpen={openImport} />
+        {showAlert && unread > 0 && tab !== "updates" && (
+          <div role="status" className={hub.updateNotice}>
+            <Bell size={15} />
+            <span>{feedMessages.alert(unread)}</span>
+            <button onClick={() => navigate("updates")}>
+              {feedMessages.view}
+            </button>
+            <button aria-label={m.close} onClick={() => setShowAlert(false)}>
+              <X size={15} />
+            </button>
+          </div>
+        )}
         {catalog.error ? (
           <p role="alert" className="storage-warning">
             {m.catalogError}{" "}
@@ -1305,7 +1318,7 @@ function LibraryView({
                 disabled={!editable}
               />
             )}
-            {(tab !== "updates" || entries.length > 0) && (
+            {tab !== "updates" && (
               <div className="filters">
                 <div className="chips" role="group" aria-label={m.selectTags}>
                   <button
@@ -1362,7 +1375,10 @@ function LibraryView({
             )}
 
             <section className="grid-v" aria-label={heading}>
-              {visibleResults.map((video) => {
+              {tab === "updates" && (
+                <UpdateCards videos={visibleResults} feed={feed} />
+              )}
+              {libraryResults.map((video) => {
                 const personal = isPrivate(video);
                 const image = coverFor(video);
                 const position = playlist?.videoIds.indexOf(video.id) ?? -1;
@@ -1411,9 +1427,6 @@ function LibraryView({
                             event.currentTarget.hidden = true;
                           }}
                         />
-                      )}
-                      {!personal && unreadIds.has(video.id) && (
-                        <b className={hub.new}>{feedMessages.new}</b>
                       )}
                       {!image && <Link2 size={36} />}
                       <span className="badge">
@@ -1551,7 +1564,7 @@ function LibraryView({
               !results.length &&
               followed.length > 0 &&
               !feed.loading &&
-              catalog.loaded && <p className={hub.quiet}>{m.noUpdates}</p>}
+              !feed.error && <p className={hub.quiet}>{m.noUpdates}</p>}
             {!results.length &&
               editable &&
               (tab !== "updates" || isFiltered) && (

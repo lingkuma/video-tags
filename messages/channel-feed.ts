@@ -19,5 +19,8 @@ export const feedMessages = {
   search: "搜索频道名称或 ID",
   empty: "暂时没有可关注的频道。",
   noMatch: "没有找到匹配的频道。",
-  explain: "关注后，频道发布的新视频会出现在这里。",
+  explain: "这里只提醒关注后发布的新视频，不会自动公开或收藏。",
+  alert: (n: number) => "关注的频道有 " + n + " 条未读更新",
+  view: "查看更新",
+  published: (time: string) => time + " 发布",
 } as const;

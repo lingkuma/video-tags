@@ -131,14 +131,14 @@ export async function listImports(client: SupabaseClient) {
 export async function startImport(
   client: SupabaseClient,
   input: string,
-  watchOnly = false,
+  watchOnly = true,
 ) {
   const source = parseChannel(input);
   if (!source) throw new Error("invalid channel");
   const { data, error } = await client.rpc("start_channel_import", {
     p_platform: source.platform,
     p_channel: source.channel,
-    p_watch_only: watchOnly,
+    p_watch_only: z.boolean().parse(watchOnly),
   });
   if (error) throw error;
   return z.uuid().parse(data);

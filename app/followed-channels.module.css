@@ -1,3 +1,37 @@
+.card {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+  text-align: left;
+  font-size: 12px;
+  color: #68695f;
+}
+.card strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin-top: 9px;
+  color: #3d3e36;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.creator {
+  display: block;
+  margin: 4px 0 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #436453;
+}
+.preview {
+  width: min(800px, calc(100% - 24px));
+}
+.preview h2 {
+  font: 600 clamp(16px, 2vw, 21px) / 1.45 var(--font-sans);
+  overflow-wrap: anywhere;
+}
 .feed {
   border-block: 1px solid var(--line);
   margin: 14px 0;

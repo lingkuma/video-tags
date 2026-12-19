@@ -54,7 +54,7 @@ test("rejects posts, misleading domains, malformed URLs and credentials before R
   }
   assert.equal(calls, 0);
 });
-test("an import request sends only the canonical source and preserves the server's state", async () => {
+test("channel jobs default to follow only, with public import requiring explicit opt-in", async () => {
   const id = "a0a53dc7-e9d0-4713-bb90-4d4d05a0051d";
   const calls = [];
   const job = {
@@ -79,9 +79,15 @@ test("an import request sends only the canonical source and preserves the server
     await startImport(client, "https://space.bilibili.com/42?from=home"),
     id,
   );
+  assert.equal(await startImport(client, "42", false), id);
+  await assert.rejects(startImport(client, "42", "false"));
   assert.deepEqual(await listImports(client), [job]);
   await controlImport(client, id, "cancel");
   assert.deepEqual(calls, [
+    [
+      "start_channel_import",
+      { p_platform: "bilibili", p_channel: "42", p_watch_only: true },
+    ],
     [
       "start_channel_import",
       { p_platform: "bilibili", p_channel: "42", p_watch_only: false },

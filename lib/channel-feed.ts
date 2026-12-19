@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { bilibiliImage } from "./bilibili.ts";
+import type { DemoVideo } from "./demo-library.ts";
 
 const workId = z
   .string()
@@ -17,6 +19,10 @@ const channel = z.object({
 const update = z.object({
   work_id: workId,
   channel_id: z.uuid(),
+  title: z.string().trim().min(1),
+  creator: z.string().trim().min(1),
+  image: z.union([z.literal(""), bilibiliImage]),
+  published_at: timestamp,
   unread: z.boolean(),
   created_at: timestamp,
 });
@@ -27,6 +33,28 @@ const feedSchema = z.object({
 
 export type ChannelFeed = z.infer<typeof feedSchema>;
 export const emptyFeed: ChannelFeed = { channels: [], updates: [] };
+
+// A reminder can be played without a catalog record, even if a different
+// copy of the same work is already in a public or private library.
+export function updateVideo(row: ChannelFeed["updates"][number]): DemoVideo {
+  const id = row.work_id;
+  const platform = id.startsWith("youtube-") ? "youtube" : "bilibili";
+  const externalId = id.slice(platform.length + 1);
+  return {
+    id,
+    platform,
+    externalId,
+    watchUrl:
+      platform === "youtube"
+        ? `https://www.youtube.com/watch?v=${externalId}`
+        : `https://www.bilibili.com/video/${externalId}`,
+    title: row.title,
+    creator: row.creator,
+    image: platform === "bilibili" ? row.image : "",
+    duration: "",
+    tags: [],
+  };
+}
 
 export async function loadChannelFeed(
   client: SupabaseClient,

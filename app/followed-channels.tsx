@@ -1,16 +1,21 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   CheckCheck,
+  Play,
   Plus,
   RefreshCw,
   Rss,
   Search,
   Settings2,
+  X,
 } from "lucide-react";
 import { summarizeFeed, type ChannelFeed } from "@/lib/channel-feed";
+import type { DemoVideo } from "@/lib/demo-library";
 import { feedMessages as m } from "@/messages/channel-feed";
 import { messages } from "@/messages/zh-CN";
 import type { useChannelFeed } from "./use-channel-feed";
+import { coverFor, WorkPlayer } from "./details";
+import hub from "./library-hub.module.css";
 import s from "./followed-channels.module.css";
 
 type Props = {
@@ -28,6 +33,87 @@ const formatTime = new Intl.DateTimeFormat("zh-CN", {
   hour: "2-digit",
   minute: "2-digit",
 });
+
+export function UpdateCards({
+  videos,
+  feed,
+}: {
+  videos: DemoVideo[];
+  feed: Props["feed"];
+}) {
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  // Keep the player open if acknowledging an old reminder moves it out of
+  // the server's limited list of recently read updates.
+  const [preview, setPreview] = useState<DemoVideo | null>(null);
+  const rows = new Map(feed.updates.map((row) => [row.work_id, row]));
+  return (
+    <>
+      {videos.map((video) => {
+        const row = rows.get(video.id);
+        if (!row) return null;
+        const image = coverFor(video);
+        return (
+          <article key={video.id}>
+            <button
+              className={s.card}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setPreview(video);
+                dialog.current?.showModal();
+                if (row.unread) void feed.markRead(video.id);
+              }}
+            >
+              <span className="cover">
+                {image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    className={hub.coverImage}
+                    alt=""
+                    src={image}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={(event) => {
+                      event.currentTarget.hidden = true;
+                    }}
+                  />
+                ) : (
+                  <Play />
+                )}
+                <span className="badge">
+                  {messages.platforms[video.platform]}
+                </span>
+                {row.unread && <b className={hub.new}>{m.new}</b>}
+              </span>
+              <strong>{video.title}</strong>
+              <span className={s.creator}>{video.creator}</span>
+              <time dateTime={row.published_at}>
+                {m.published(formatTime.format(new Date(row.published_at)))}
+              </time>
+            </button>
+          </article>
+        );
+      })}
+      <dialog
+        className={s.preview}
+        ref={dialog}
+        aria-labelledby={id}
+        onClose={() => setPreview(null)}
+      >
+        <div className="dialog-head">
+          <h2 id={id}>{preview?.title}</h2>
+          <button
+            aria-label={messages.close}
+            onClick={() => dialog.current?.close()}
+          >
+            <X size={18} />
+          </button>
+        </div>
+        {preview && <WorkPlayer key={preview.id} video={preview} />}
+      </dialog>
+    </>
+  );
+}
 
 function checkStatus(channel: ChannelFeed["channels"][number]) {
   const time = channel.checked_at
@@ -127,7 +213,7 @@ export function FollowedChannels({
           </p>
         ))}
       <div id={id} hidden={!expanded}>
-        {!followed.length && <p>{m.explain}</p>}
+        <p>{m.explain}</p>
         <div className={s.searchRow}>
           <label>
             <Search size={15} />

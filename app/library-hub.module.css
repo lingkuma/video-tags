@@ -1,3 +1,25 @@
+.updateNotice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 3px 8px 3px 12px;
+  border-radius: 10px;
+  color: #814329;
+  background: var(--soft-accent);
+  font-size: 13px;
+}
+.updateNotice button {
+  flex: none;
+  min-height: 38px;
+  padding-inline: 5px;
+  cursor: pointer;
+}
+.updateNotice button:first-of-type {
+  margin-left: auto;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .note {
   display: flex;
   gap: 6px;

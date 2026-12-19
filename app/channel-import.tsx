@@ -60,11 +60,14 @@ export function AddMode({
   );
 }
 
-export function useImports(enabled: boolean, onProgress: () => void) {
+export function useImports(
+  enabled: boolean,
+  onProgress: (catalogChanged: boolean) => void,
+) {
   const [jobs, setJobs] = useState<ChannelJob[]>([]);
   const [failed, setFailed] = useState(false);
   const seq = useRef(0);
-  const last = useRef<string | null>(null);
+  const last = useRef<Map<string, ChannelJob> | null>(null);
   const invalidate = useCallback(() => {
     seq.current++;
   }, []);
@@ -76,16 +79,18 @@ export function useImports(enabled: boolean, onProgress: () => void) {
     try {
       const rows = await listImports(client);
       if (token !== seq.current) return;
-      const key = rows
-        .map((j) => [j.id, j.added, j.channel_id].join("/"))
-        .join(",");
-      if (
-        last.current !== null &&
-        last.current !== key &&
-        rows.some((j) => j.channel_id || j.kind === "playlist")
-      )
-        onProgress();
-      last.current = key;
+      const previous = last.current;
+      if (previous) {
+        const changed = rows.filter((job) => {
+          const old = previous.get(job.id);
+          return (
+            job.added !== (old?.added ?? 0) ||
+            (job.channel_id && job.channel_id !== old?.channel_id)
+          );
+        });
+        if (changed.length) onProgress(changed.some((job) => !job.watch_only));
+      }
+      last.current = new Map(rows.map((job) => [job.id, job]));
       setFailed(false);
       setJobs(rows);
     } catch {
@@ -136,7 +141,7 @@ export function QueueStatus({
       onClick={() => onOpen(job.kind ?? "channel")}
       className={styles.banner}
     >
-      <CloudDownload size={15} />
+      {job.watch_only ? <BellPlus size={15} /> : <CloudDownload size={15} />}
       <span>{job.name || job.channel}</span>
       <strong>{queue.failed ? m.updating : m.state[job.status]}</strong>
       {!job.watch_only && (
@@ -170,7 +175,7 @@ export function ChannelImport({
   saveProps,
 }: Props) {
   const [input, setInput] = useState("");
-  const [watchOnly, setWatchOnly] = useState(false);
+  const [watchOnly, setWatchOnly] = useState(kind === "channel");
   const playlist = kind === "playlist";
   const playlistId = playlist ? parsePlaylist(input) : null;
   const source = playlist
@@ -199,7 +204,10 @@ export function ChannelImport({
         );
       else {
         if (playlist) await startPlaylistImport(client, input);
-        else await startImport(client, input, watchOnly);
+        else {
+          await startImport(client, input, watchOnly);
+          setWatchOnly(true);
+        }
         setInput("");
         setNotice(m.arrived);
       }
@@ -262,18 +270,18 @@ export function ChannelImport({
               <button
                 type="button"
                 disabled={busy}
-                aria-pressed={!watchOnly}
-                onClick={() => setWatchOnly(false)}
-              >
-                {m.all}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
                 aria-pressed={watchOnly}
                 onClick={() => setWatchOnly(true)}
               >
                 {m.watch}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                aria-pressed={!watchOnly}
+                onClick={() => setWatchOnly(false)}
+              >
+                {m.all}
               </button>
             </div>
             <p>{watchOnly ? m.watchHint : m.hint}</p>
@@ -281,7 +289,7 @@ export function ChannelImport({
           </>
         )}
         <button className="primary" disabled={busy || !source}>
-          <CloudDownload />
+          {watchOnly ? <BellPlus /> : <CloudDownload />}
           {watchOnly ? m.watchConfirm : m.confirm}
         </button>
         <p>{watchOnly ? m.watchBg : m.bg}</p>

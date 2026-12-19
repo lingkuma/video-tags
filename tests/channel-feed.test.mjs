@@ -7,6 +7,7 @@ import {
   readChannelUpdates,
   setChannelFollow,
   summarizeFeed,
+  updateVideo,
 } from "../lib/channel-feed.ts";
 
 const first = {
@@ -30,12 +31,20 @@ const second = {
 const update = {
   work_id: "bilibili-BV17x411w7KC",
   channel_id: second.id,
+  title: "新作品",
+  creator: second.title,
+  image: "https://i0.hdslb.com/bfs/archive/test.jpg",
+  published_at: "2026-12-18T01:00:00Z",
   unread: true,
   created_at: "2026-12-18T01:02:03Z",
 };
 const read = {
   work_id: "youtube-a-b_1970ABC",
   channel_id: first.id,
+  title: "New upload",
+  creator: first.title,
+  image: "",
+  published_at: "2026-12-18T00:40:00Z",
   unread: false,
   created_at: "2026-12-18T01:02:03Z",
 };
@@ -84,6 +93,8 @@ test("invalid identifiers and malformed feed responses fail validation", async (
     { channels: [{ ...first, checked_at: "invalid" }], updates: [] },
     { channels: [], updates: [{ ...update, unread: "false" }] },
     { channels: [], updates: [{ ...update, work_id: "demo-1" }] },
+    { channels: [], updates: [{ ...update, published_at: null }] },
+    { channels: [], updates: [{ ...update, image: "https://evil.test/x" }] },
   ]) {
     await assert.rejects(
       loadChannelFeed({ rpc: () => ({ data: malformed }) }),
@@ -92,11 +103,45 @@ test("invalid identifiers and malformed feed responses fail validation", async (
   }
 });
 
-test("only newly observed unread work IDs trigger a catalog refresh", () => {
+test("reminders use their own playable metadata without reading or writing any library", async () => {
+  const calls = [];
+  const client = {
+    rpc: async (name) => {
+      calls.push(name);
+      return { data: feed };
+    },
+  };
+  const { updates } = await loadChannelFeed(client);
+  const [bilibili, youtube] = updates.map(updateVideo);
+  assert.equal(
+    bilibili.watchUrl,
+    "https://www.bilibili.com/video/BV17x411w7KC",
+  );
+  assert.equal(bilibili.image, update.image);
+  assert.equal(bilibili.title, update.title);
+  assert.equal(youtube.creator, first.title);
+  assert.equal(youtube.externalId, "a-b_1970ABC");
+  assert.equal(youtube.watchUrl, "https://www.youtube.com/watch?v=a-b_1970ABC");
+  assert.deepEqual(youtube.tags, []);
+  await readChannelUpdates(client, bilibili.id);
+  assert.deepEqual(calls, ["channel_feed", "read_channel_updates"]);
+});
+
+test("only newly observed unread work IDs trigger a notification, even with an unchanged count", () => {
   assert.equal(hasNewUpdates(emptyFeed, feed), true);
   assert.equal(hasNewUpdates(feed, feed), false);
   assert.equal(hasNewUpdates(feed, { ...feed, updates: [read] }), false);
   assert.equal(hasNewUpdates(emptyFeed, { ...feed, updates: [read] }), false);
+  assert.equal(
+    hasNewUpdates(feed, {
+      ...feed,
+      updates: [
+        { ...read, work_id: "youtube-0123456789a", unread: true },
+        read,
+      ],
+    }),
+    true,
+  );
 });
 
 test("unread channels are listed first and search does not change the unread total", () => {
