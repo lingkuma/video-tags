@@ -1,11 +1,18 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import type { User } from "@supabase/supabase-js";
 import { KeyRound, LogOut, Send, ShieldCheck, UserRound } from "lucide-react";
 import { getSupabase } from "@/lib/supabase/browser";
 import { authMessages as m } from "@/messages/auth-zh-CN";
 import { uploaderMessages } from "@/messages/uploader";
 import { uploadMessages as uploads } from "@/messages/external-uploads";
-import { submitAccount, type Action } from "./account-form";
+import { registrationStatus, submitAccount, type Action } from "./account-form";
 import { ExternalUploads, InvalidBinding } from "./external-uploads";
 import {
   rememberTelegramRedirect,
@@ -39,7 +46,50 @@ type Props = {
   busy?: boolean;
   nickname?: string;
   admin?: boolean;
+  inviteCode?: string;
 };
+
+function RegistrationGate({
+  signup,
+  children,
+}: {
+  signup: boolean;
+  children: ReactNode;
+}) {
+  const [status, setStatus] =
+    useState<Awaited<ReturnType<typeof registrationStatus>>>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!signup) return;
+    let active = true;
+    void registrationStatus(getSupabase()).then((result) => {
+      if (active) setStatus(result);
+    });
+    return () => {
+      active = false;
+    };
+  }, [signup, attempt]);
+
+  if (!signup || status === "enabled") return children;
+  if (!status) return <p role="status">{m.checking}</p>;
+  return (
+    <>
+      <p role={status === "paused" ? "status" : "alert"}>
+        {status === "paused" ? m.registrationPaused : m.registrationUnavailable}
+      </p>
+      <button
+        type="button"
+        className={`secondary ${s.full}`}
+        onClick={() => {
+          setStatus(undefined);
+          setAttempt((n) => n + 1);
+        }}
+      >
+        {m.retry}
+      </button>
+    </>
+  );
+}
 
 export function Account({
   binding,
@@ -51,11 +101,14 @@ export function Account({
   busy,
   nickname,
   admin,
+  inviteCode,
 }: Props) {
   const form = useRef<HTMLFormElement>(null);
   const activeRequest = useRef(false);
   const id = useId();
-  const [entry, setEntry] = useState<Entry>("login");
+  const [entry, setEntry] = useState<Entry>(
+    inviteCode === undefined ? "login" : "signup",
+  );
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
   const [selected, setSelected] = useState<Section>("account");
@@ -105,6 +158,7 @@ export function Account({
       }
       if (action === "reset" || (recovery && action === "logout"))
         onRecovered();
+      if (action === "signup") setEntry("login");
       if (result.notice) {
         form.current?.reset();
         setNotice({ text: m[result.notice] });
@@ -220,56 +274,74 @@ export function Account({
             ) : (
               section !== "account" && <p>{uploads.signIn[section]}</p>
             )}
-            <form
-              ref={form}
-              key={mode}
-              method="post"
-              noValidate
-              onSubmit={handleForm}
-              aria-busy={pending}
-            >
-              {mode !== "reset" && (
-                <label>
-                  {m.email}
-                  <input
-                    type="email"
-                    name="email"
-                    autoComplete={mode === "login" ? "username" : "email"}
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    maxLength={254}
-                    required
-                    value={email}
-                    disabled={pending}
-                    onChange={(event) => setEmail(event.currentTarget.value)}
-                  />
-                </label>
-              )}
-              {mode !== "forgot" && (
-                <label>
-                  {mode === "reset" ? m.newPassword : m.password}
-                  <input
-                    type="password"
-                    name="password"
-                    autoComplete={
-                      mode === "login" ? "current-password" : "new-password"
-                    }
-                    aria-describedby={
-                      mode !== "login" ? `${id}-hint` : undefined
-                    }
-                    minLength={mode !== "login" ? 8 : undefined}
-                    required
-                    disabled={pending}
-                  />
-                  {mode !== "login" && (
-                    <small id={`${id}-hint`}>{m.hint}</small>
-                  )}
-                </label>
-              )}
-              <button type="submit" className="primary" disabled={pending}>
-                {pending ? m.progress : submitLabels[mode]}
-              </button>
-            </form>
+            <RegistrationGate key={mode} signup={mode === "signup"}>
+              <form
+                ref={form}
+                method="post"
+                noValidate
+                onSubmit={handleForm}
+                aria-busy={pending}
+              >
+                {mode === "signup" && (
+                  <label>
+                    {m.inviteCode}
+                    <input
+                      type="text"
+                      name="invite_code"
+                      defaultValue={inviteCode}
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                      maxLength={64}
+                      placeholder={m.invitePlaceholder}
+                      required
+                      disabled={pending}
+                    />
+                  </label>
+                )}
+                {mode !== "reset" && (
+                  <label>
+                    {m.email}
+                    <input
+                      type="email"
+                      name="email"
+                      autoComplete={mode === "login" ? "username" : "email"}
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      maxLength={254}
+                      required
+                      value={email}
+                      disabled={pending}
+                      onChange={(event) => setEmail(event.currentTarget.value)}
+                    />
+                  </label>
+                )}
+                {mode !== "forgot" && (
+                  <label>
+                    {mode === "reset" ? m.newPassword : m.password}
+                    <input
+                      type="password"
+                      name="password"
+                      autoComplete={
+                        mode === "login" ? "current-password" : "new-password"
+                      }
+                      aria-describedby={
+                        mode !== "login" ? `${id}-hint` : undefined
+                      }
+                      minLength={mode !== "login" ? 8 : undefined}
+                      required
+                      disabled={pending}
+                    />
+                    {mode !== "login" && (
+                      <small id={`${id}-hint`}>{m.hint}</small>
+                    )}
+                  </label>
+                )}
+                <button type="submit" className="primary" disabled={pending}>
+                  {pending ? m.progress : submitLabels[mode]}
+                </button>
+              </form>
+            </RegistrationGate>
 
             {googleEnabled && mode === "login" && (
               <button

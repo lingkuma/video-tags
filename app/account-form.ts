@@ -7,10 +7,32 @@ export type Action =
 const email = z.string().trim().max(254).pipe(z.email());
 const password = z.string().min(1);
 const newPassword = password.min(8);
+const inviteCode = z
+  .string()
+  .trim()
+  .regex(/^[a-fA-F0-9]{24}$/)
+  .toUpperCase();
+
+export async function registrationStatus(client: SupabaseClient | null) {
+  if (!client) return "failed";
+  try {
+    const { data, error } = await client.rpc("registration_status");
+    const status = z.object({ enabled: z.boolean() }).safeParse(data);
+    if (error || !status.success) return "failed";
+    return status.data.enabled ? "enabled" : "paused";
+  } catch {
+    return "failed";
+  }
+}
 
 const request = z.discriminatedUnion("action", [
   z.object({ action: z.literal("login"), email, password }),
-  z.object({ action: z.literal("signup"), email, password: newPassword }),
+  z.object({
+    action: z.literal("signup"),
+    email,
+    password: newPassword,
+    inviteCode,
+  }),
   z.object({ action: z.literal("forgot"), email }),
   z.object({ action: z.literal("reset"), password: newPassword }),
   z.object({ action: z.literal("logout") }),
@@ -60,15 +82,15 @@ export async function submitAccount(
     action,
     email: fields.get("email"),
     password: fields.get("password"),
+    inviteCode: fields.get("invite_code"),
   });
   if (!result.success) {
-    const error =
-      result.error.issues[0].path[0] === "email"
-        ? "badEmail"
-        : action === "login"
-          ? "missingPassword"
-          : "shortPassword";
-    return { error } as const;
+    const field = result.error.issues[0].path[0];
+    if (field === "email") return { error: "badEmail" } as const;
+    if (field === "inviteCode") return { error: "badInvite" } as const;
+    return {
+      error: action === "login" ? "missingPassword" : "shortPassword",
+    } as const;
   }
 
   const data = result.data;
@@ -86,8 +108,14 @@ export async function submitAccount(
         const { error, data: signup } = await auth.signUp({
           email: data.email,
           password: data.password,
-          options: { emailRedirectTo: redirectTo },
+          options: {
+            emailRedirectTo: redirectTo,
+            data: { invite_code: data.inviteCode },
+          },
         });
+        // Auth masks database trigger failures, including rejected invites.
+        if (error?.code === "unexpected_failure")
+          return { error: "signupFailed" } as const;
         if (error) return { error: errorKey(error) } as const;
         if (!signup.session) return { notice: "confirmEmail" } as const;
         break;
