@@ -64,6 +64,13 @@ export function canManageCatalog(
 }
 
 export function parseCatalogRoute(hash: string, admin: boolean) {
+  const registration = /^#\/register(?:\/([a-f0-9]{24}))?$/i.exec(hash);
+  if (registration)
+    return {
+      section: "settings" as const,
+      id: "",
+      inviteCode: registration[1]?.toUpperCase() ?? "",
+    };
   if (hash === "#/manage" && admin)
     return { section: "manage" as const, id: "" };
   const page = pages.find((section) => hash === catalogLink(section));

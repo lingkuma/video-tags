@@ -8,6 +8,7 @@ import {
   ArrowDown,
   Bell,
   CloudDownload,
+  Download,
   ListPlus,
   ListMusic,
   UserRound,
@@ -46,6 +47,8 @@ import { type ImportKind } from "@/lib/import-access";
 import { ImportAccess } from "./import-access";
 
 import { Account } from "./account";
+import { RegistrationAdmin } from "./registration-admin";
+import { downloadUploads } from "@/lib/upload-export";
 import { useTelegramBinding } from "./telegram-route";
 import { useAccountLibrary } from "./use-account-library";
 import { Editor } from "./editor";
@@ -189,7 +192,7 @@ function LibraryView({
   const { storageStatus, cloudStatus, user } = store;
   const catalog = useCatalog(store.ready, store.configured, user?.id);
   const admin = canManageCatalog(store, catalog);
-  const { section, id, from } = useCatalogRoute(admin);
+  const { section, id, from, inviteCode } = useCatalogRoute(admin);
   const [showAlert, setShowAlert] = useState(false);
   const feed = useChannelFeed(store.ready && store.configured, user?.id, () =>
     setShowAlert(section !== "updates"),
@@ -907,6 +910,8 @@ function LibraryView({
         {section === "settings" ? (
           <div className={hub.settingsGrid}>
             <Account
+              key={inviteCode}
+              inviteCode={inviteCode}
               binding={binding}
               nickname={catalog.nickname}
               admin={admin}
@@ -919,6 +924,7 @@ function LibraryView({
             />
 
             <div className={hub.shortcuts}>
+              {admin && user && <RegistrationAdmin key={user.id} />}
               <nav aria-label={m.tools}>
                 <button onClick={() => navigate("updates")}>
                   <Bell />
@@ -1318,6 +1324,31 @@ function LibraryView({
                 disabled={!editable}
               />
             )}
+            {section === "added" &&
+              user &&
+              !store.recovery &&
+              catalog.loaded &&
+              !catalog.error && (
+                <div className="flex flex-wrap items-center gap-2 my-3">
+                  <button
+                    className="secondary"
+                    disabled={!lists.added.length}
+                    onClick={() => downloadUploads(lists.added)}
+                  >
+                    <Download size={16} aria-hidden="true" />
+                    {m.exportUploads(lists.added.length)}
+                  </button>
+                  {isFiltered && (
+                    <button
+                      className="secondary"
+                      disabled={!results.length}
+                      onClick={() => downloadUploads(results)}
+                    >
+                      {m.exportFiltered(results.length)}
+                    </button>
+                  )}
+                </div>
+              )}
             {tab !== "updates" && (
               <div className="filters">
                 <div className="chips" role="group" aria-label={m.selectTags}>

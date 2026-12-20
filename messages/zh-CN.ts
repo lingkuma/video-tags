@@ -68,6 +68,8 @@ export const messages = {
   listHint: "点作品旁的列表按钮，即可将它加入这个播放列表。",
   saved: "我的收藏",
   added: "我的上传",
+  exportUploads: (count: number) => `导出全部 JSON（${count}）`,
+  exportFiltered: (count: number) => `导出筛选结果 JSON（${count}）`,
   nav: "我的空间",
   popular: "常用属性",
   index: "属性标签",
