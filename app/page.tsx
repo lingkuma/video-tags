@@ -86,7 +86,12 @@ import {
   tagIndex,
 } from "@/lib/library-view";
 import { getSupabase } from "@/lib/supabase/browser";
-import { publishWork, removeWork, setWorkTag } from "@/lib/supabase/catalog";
+import {
+  publishWork,
+  removeWork,
+  setWorkTag,
+  setWorkCategories,
+} from "@/lib/supabase/catalog";
 
 const CatalogManagement = dynamic(
   () =>
@@ -432,7 +437,12 @@ function LibraryView({
       store.configured &&
       catalog.loaded &&
       !catalog.error);
-  const chips = [...new Set([...filters, ...allTags.slice(0, 7)])];
+  const hasFilter = (tag: string) =>
+    filters.some((name) => name.toLowerCase() === tag.toLowerCase());
+  const chips = [
+    ...filters,
+    ...allTags.slice(0, 7).filter((tag) => !hasFilter(tag)),
+  ];
 
   function clearFilters() {
     setUploaders([]);
@@ -463,11 +473,12 @@ function LibraryView({
 
   function toggleTag(tag: string, level: "category" | "tag" = "tag") {
     const setSelected = level === "category" ? setCategories : setFilters;
-    setSelected((current) =>
-      current.includes(tag)
-        ? current.filter((item) => item !== tag)
-        : [...current, tag],
-    );
+    setSelected((current) => {
+      const rest = current.filter(
+        (item) => item.toLowerCase() !== tag.toLowerCase(),
+      );
+      return rest.length < current.length ? rest : [...current, tag];
+    });
   }
 
   function signIn() {
@@ -529,14 +540,18 @@ function LibraryView({
     }
   }
 
-  async function changeTag(name: string, enabled: boolean) {
+  async function changeTag(
+    change: { name: string; enabled: boolean } | { categories: string[] },
+  ) {
     if (!user || !editing || submitting) return false;
     const client = getSupabase();
     if (!client) return false;
     setSubmitting(true);
     setPublishError("");
     try {
-      await setWorkTag(client, editing.id, name, enabled);
+      if ("categories" in change)
+        await setWorkCategories(client, editing.id, change.categories);
+      else await setWorkTag(client, editing.id, change.name, change.enabled);
       const latest = await catalog.refresh();
       if (!latest) setPublishError(m.offlineSuccess);
       return !!latest;
@@ -656,8 +671,8 @@ function LibraryView({
       <button
         key={category}
         className="category-chip"
-        title={m.aiCategory(category)}
-        aria-label={m.aiCategory(category)}
+        title={video.categoriesManual ? m.categories : m.aiCategory(category)}
+        aria-label={video.categoriesManual ? category : m.aiCategory(category)}
         aria-pressed={work ? undefined : categories.includes(category)}
         onClick={() =>
           work
@@ -754,7 +769,7 @@ function LibraryView({
             {allTags.slice(0, 6).map((tag) => (
               <button
                 key={tag}
-                aria-pressed={filters.includes(tag)}
+                aria-pressed={hasFilter(tag)}
                 onClick={() => selectFromIndex(tag)}
               >
                 <i />
@@ -1122,7 +1137,7 @@ function LibraryView({
                   {allTags.map((tag) => (
                     <button
                       key={tag}
-                      aria-pressed={filters.includes(tag)}
+                      aria-pressed={hasFilter(tag)}
                       onClick={() => selectFromIndex(tag)}
                     >
                       {tag}
@@ -1139,7 +1154,12 @@ function LibraryView({
                 signIn={signIn}
                 busy={submitting}
                 error={publishError}
-                onChange={changeTag}
+                onChange={(name, enabled) => changeTag({ name, enabled })}
+                onCategories={
+                  admin || records.get(editing.id)?.mine
+                    ? (categories) => changeTag({ categories })
+                    : undefined
+                }
               />
             ) : !store.editable || !catalog.loaded ? null : (
               <Editor
@@ -1232,7 +1252,9 @@ function LibraryView({
               )}
               {!!work.categories?.length && (
                 <div className="card-tags work-categories">
-                  <span className="facet-label">{m.aiCategories}</span>
+                  <span className="facet-label">
+                    {work.categoriesManual ? m.categories : m.aiCategories}
+                  </span>
                   {categoryButtons(work)}
                 </div>
               )}
@@ -1477,7 +1499,7 @@ function LibraryView({
                   {chips.map((tag) => (
                     <button
                       key={tag}
-                      aria-pressed={filters.includes(tag)}
+                      aria-pressed={hasFilter(tag)}
                       onClick={() => toggleTag(tag)}
                     >
                       {tag}
@@ -1674,7 +1696,7 @@ function LibraryView({
                         .map((tag) => (
                           <button
                             key={tag}
-                            aria-pressed={filters.includes(tag)}
+                            aria-pressed={hasFilter(tag)}
                             onClick={() => toggleTag(tag)}
                           >
                             {tag}

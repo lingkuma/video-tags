@@ -92,9 +92,11 @@ export function useCatalog(
             items: current.items.map((item) => {
               const labels = updates.get(item.video.id);
               if (!labels) return item;
-              const video = { ...item.video, ...labels };
+              const video = { ...item.video };
               delete video.aiPending;
-              return { ...item, video };
+              delete video.categories;
+              delete video.categoriesManual;
+              return { ...item, video: { ...video, ...labels } };
             }),
           };
         });

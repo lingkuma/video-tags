@@ -3,6 +3,7 @@ import { Check, Plus } from "lucide-react";
 import { tagSchema } from "@/lib/demo-library";
 import type { CatalogItem } from "@/lib/supabase/catalog";
 import { messages as m } from "@/messages/zh-CN";
+import { categories } from "@/supabase/functions/_shared/categories";
 
 type Props = {
   item?: CatalogItem;
@@ -12,6 +13,7 @@ type Props = {
   busy: boolean;
   error: string;
   onChange: (name: string, enabled: boolean) => Promise<boolean>;
+  onCategories?: (next: string[]) => Promise<boolean>;
 };
 
 export function WorkTags({
@@ -22,11 +24,13 @@ export function WorkTags({
   busy,
   error,
   onChange,
+  onCategories,
 }: Props) {
   const [input, setInput] = useState("");
   const [status, setStatus] = useState("");
   if (!item) return <p role="alert">{m.missing}</p>;
   const { video, tagDetails = [] } = item;
+  const selected = video.categories ?? [];
   const aiSuggestions = video.aiTags?.filter(
     (label) =>
       !tagDetails.some(
@@ -64,10 +68,54 @@ export function WorkTags({
     >
       <p>{video.title}</p>
       {video.aiPending && <p role="status">{m.aiPending}</p>}
-      {!!video.categories?.length && (
+      {!!selected.length && (
         <p>
-          {m.aiCategories} · {video.categories.join(" / ")}
+          {video.categoriesManual ? m.categories : m.aiCategories} ·{" "}
+          {selected.join(" / ")}
         </p>
+      )}
+      {signedIn && onCategories && (
+        <details>
+          <summary>{m.editCategories}</summary>
+          <p>{m.categoryEditHint}</p>
+          <div className="tag-index category-index">
+            {categories.map((name) => {
+              const active = selected.includes(name);
+              const next = active
+                ? selected.filter((category) => category !== name)
+                : name === "其他" || selected.includes("其他")
+                  ? [name]
+                  : [...selected, name];
+              return (
+                <button
+                  type="button"
+                  key={name}
+                  disabled={
+                    busy ||
+                    next.length > 2 ||
+                    (!next.length && !video.categoriesManual)
+                  }
+                  aria-pressed={active}
+                  onClick={() => {
+                    setStatus("");
+                    void onCategories(next);
+                  }}
+                >
+                  {name}
+                </button>
+              );
+            })}
+            {video.categoriesManual && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onCategories([])}
+              >
+                {m.resetCategories}
+              </button>
+            )}
+          </div>
+        </details>
       )}
       {!!aiSuggestions?.length && (
         <div className="card-tags">

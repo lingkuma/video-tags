@@ -4,6 +4,7 @@ create table video_tags_private.ai_classifications (
   video_id uuid primary key references public.videos(id) on delete cascade,
   work_id text not null unique,
   categories text[] not null default '{}',
+  manual_categories text[],
   ai_tags text[] not null default '{}',
   status text not null default 'queued'
     check (status in ('queued', 'running', 'completed', 'failed')),
@@ -171,13 +172,13 @@ drop function public.read_catalog(integer, integer);
 create function public.read_catalog(p_offset integer, p_limit integer)
 returns table (work_id text, title text, creator text, tags text[], mine boolean,
                uploader text, image text, tag_details jsonb, note text,
-               categories text[], ai_tags text[], ai_pending boolean)
+               categories text[], ai_tags text[], ai_pending boolean, categories_manual boolean)
 language sql stable security definer set search_path = ''
 as $$
   select c.work_id, c.title, c.creator, c.tags, c.mine, c.uploader, c.image,
          c.tag_details, coalesce(n.body, ''),
-         coalesce(a.categories, '{}'::text[]), coalesce(a.ai_tags, '{}'::text[]),
-         coalesce(a.status in ('queued', 'running'), false)
+         coalesce(a.manual_categories, a.categories, '{}'::text[]), coalesce(a.ai_tags, '{}'::text[]),
+         coalesce(a.status in ('queued', 'running'), false), a.manual_categories is not null
   from video_tags_private.read_catalog(p_offset, p_limit) with ordinality c
   left join video_tags_private.work_notes n on n.work_id = c.work_id
   left join video_tags_private.ai_classifications a on a.work_id = c.work_id

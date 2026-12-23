@@ -22,6 +22,14 @@ npm run dev
 - YouTube 使用官方 oEmbed。B 站使用 Supabase Edge Function 从官方视频接口读取 BV 长链接对应的标题、UP 主和封面。旧记录可打开编辑器补全，已有自定义标题保留。接口不可用时允许手填。
 - 标签按交集筛选。同一作品可以加入多个播放列表，未筛选时可拖动或上下移动排序。作者按名称匹配，简介仅自己可见。
 
+## AI 大类和详细标签
+
+新入库的公开作品自动按标题分类，覆盖网页、Telegram、API、频道和播放列表公开导入。只向模型发送标题，不发送链接、作者、账号、备注、私人影片或关注提醒。已有作品不批量回填。空标题或只有平台编号的占位标题需等标题实际补齐后再分类。
+
+- 首页「大类」多选时匹配任意一项，「标签」多选时需全部匹配。搜索涵盖两层，上传导出 JSON 中的 `categories`、`aiTags` 和人工 `tags` 分开保存。
+- 例如「ASMR Ear Cleaning Whisper」可归入 ASMR，细标签为采耳、轻语。模型通常给一个大类，最多两个，细标签最多六个。信息不足可归入「其他」。自动标签不占人工标签名额，也不算入标记人数。
+- 原上传者和管理员可在「公共标签 → 调整大类」手动选择，清除选择后恢复原有预测。修改大类不会重新请求模型。手动标记同名细标签后，撤回自己的标记仍会保留 AI 标签。
+
 ## 备注与评价
 
 - 在公开作品详情中，原上传者和管理员可以修改同一条全局备注，最多 500 字。首页标题下方显示前两行，清空后隐藏。
@@ -107,6 +115,17 @@ supabase functions deploy channel-import --remote=<project-ref> --use-api --no-v
 在 Supabase SQL Editor 中将 `supabase/channel-scheduler.sql` 的 `PROJECT_REF` 替换为项目编号再执行。任务队列每分钟调度一页，空闲时不会发起外部请求。每次请求由数据库签发一次性票据，90 秒后失效。普通用户没有领取任务和写入批次的权限。
 
 YouTube 播放列表导入、通过链接只关注频道和定时检查新视频需要在 Edge Function 配置已启用 YouTube Data API v3 的 `YOUTUBE_API_KEY`。缺少密钥时这些任务会报告错误，配置后可重试。显式导入全部频道视频仍可读取公开上传列表。B 站使用公开投稿播放列表，云端可能触发限流。每批独立提交，刷新不会重新发布。
+
+## 部署自动分类
+
+应用迁移至 0018。将 `VIDEO_AI_API_KEY` 设为 Supabase Edge Functions Secret，仅在服务端使用。下列命令中的环境文件应放在仓库外。模型和接口在 `supabase/functions/classify-video/model.ts`，大类词表在 `supabase/functions/_shared/categories.ts`，手动调整的数据库校验需与词表保持一致。
+
+```bash
+supabase secrets set --remote=<project-ref> --env-file <private-env-file>
+supabase functions deploy classify-video --remote=<project-ref> --use-api --no-verify-jwt --import-map supabase/functions/classify-video/deno.json
+```
+
+将 `supabase/ai-scheduler.sql` 中的 `PROJECT_REF` 替换为项目编号，在 SQL Editor 中执行一次。每分钟最多领取十条任务，空队列不调用云函数。函数核销一次性票据后按条请求模型，只接受当前租约的结果。失败后按 1、5、15 分钟间隔重试，最多尝试四次。可在 SQL Editor 查询 `video_tags_private.ai_classifications` 的 `status`、`attempts` 和 `last_error`。
 
 ## 部署上传入口
 

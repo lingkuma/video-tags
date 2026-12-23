@@ -132,6 +132,10 @@ export const messages = {
   detailTags: "标签",
   ai: "AI",
   aiCategories: "AI 大类",
+  editCategories: "调整大类",
+  categoryEditHint:
+    "最多选两项，点击即保存。清除手动选择后恢复已有的 AI 分类。",
+  resetCategories: "清除手动选择",
   aiDetailTags: "AI 标签",
   aiCategory: (name: string) => `AI 大类 · ${name}`,
   aiTagHint: "AI 根据标题自动生成",

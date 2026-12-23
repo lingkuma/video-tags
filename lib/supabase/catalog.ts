@@ -41,6 +41,7 @@ const classification = z.object({
   categories: z.array(publicTagSchema).max(2),
   ai_tags: z.array(publicTagSchema).max(6),
   ai_pending: z.boolean(),
+  categories_manual: z.boolean().optional(),
 });
 
 function aiFields(row: Partial<z.infer<typeof classification>>) {
@@ -48,6 +49,7 @@ function aiFields(row: Partial<z.infer<typeof classification>>) {
     ...(row.categories?.length && { categories: row.categories }),
     ...(row.ai_tags?.length && { aiTags: row.ai_tags }),
     ...(row.ai_pending && { aiPending: true }),
+    ...(row.categories_manual && { categoriesManual: true }),
   };
 }
 
@@ -172,6 +174,18 @@ export async function publishWork(
   });
   if (error) throw error;
   return z.boolean().parse(data);
+}
+
+export async function setWorkCategories(
+  client: SupabaseClient,
+  workId: string,
+  categories: string[],
+) {
+  const { error } = await client.rpc("set_work_categories", {
+    p_work_id: taggableIdSchema.parse(workId),
+    p_categories: z.array(publicTagSchema).max(2).parse(categories),
+  });
+  if (error) throw error;
 }
 
 export async function setWorkTag(

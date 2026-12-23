@@ -14,6 +14,7 @@ export type DemoVideo = {
   // Catalogue-only metadata. Never persist it in an account snapshot or
   // submit it as the publisher's own tags.
   categories?: string[];
+  categoriesManual?: boolean;
   aiTags?: string[];
   aiPending?: boolean;
   image: string;
@@ -292,7 +293,11 @@ export const librarySchema = z
       playlists.every((list) => list.videoIds.every((id) => ids.has(id)))
     );
   });
-export type Library = z.infer<typeof librarySchema>;
+// A rendered library can contain live catalogue metadata. The storage
+// schema deliberately strips those fields when saving a private snapshot.
+export type Library = Omit<z.infer<typeof librarySchema>, "videos"> & {
+  videos: DemoVideo[];
+};
 
 export function removeVideo(library: Library, id: string): Library {
   const result: Library = {

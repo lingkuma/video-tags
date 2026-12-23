@@ -85,6 +85,7 @@ export function privateSnapshot(personal: Library, next: Library): Library {
     delete reference.note;
     delete reference.privateReview;
     delete reference.categories;
+    delete reference.categoriesManual;
     delete reference.aiTags;
     delete reference.aiPending;
     keep.set(video.id, reference);
