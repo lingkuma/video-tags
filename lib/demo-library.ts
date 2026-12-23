@@ -11,6 +11,11 @@ export type DemoVideo = {
   platform: Platform;
   duration: string;
   tags: string[];
+  // Catalogue-only metadata. Never persist it in an account snapshot or
+  // submit it as the publisher's own tags.
+  categories?: string[];
+  aiTags?: string[];
+  aiPending?: boolean;
   image: string;
   watchUrl?: string;
   note?: string;
@@ -75,25 +80,47 @@ export const demoVideos: DemoVideo[] = [
   },
 ];
 
+export function detailTags(video: DemoVideo): string[] {
+  const seen = new Set<string>();
+  return [...video.tags, ...(video.aiTags ?? [])].filter((label) => {
+    const key = label.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function filterDemoVideos(
   videos: DemoVideo[],
   query: string,
   tags: string[],
   platform: Platform | "all",
+  categories: string[] = [],
 ): DemoVideo[] {
   const normalizedQuery = query.trim().toLowerCase();
-  return videos.filter(
-    (video) =>
-      (platform === "all" || video.platform === platform) &&
-      tags.every((tag) => video.tags.includes(tag)) &&
+  const required = tags.map((tag) => tag.toLowerCase());
+  return videos.filter((video) => {
+    if (platform !== "all" && video.platform !== platform) return false;
+    if (
+      categories.length &&
+      !video.categories?.some((name) => categories.includes(name))
+    )
+      return false;
+    if (!required.length && !normalizedQuery) return true;
+    const labels = detailTags(video).map((label) => label.toLowerCase());
+    if (!required.every((tag) => labels.includes(tag))) return false;
+    return (
+      !normalizedQuery ||
       [
         video.id,
         video.externalId,
         video.title,
         video.creator,
-        ...video.tags,
-      ].some((text) => text?.toLowerCase().includes(normalizedQuery)),
-  );
+        ...(video.categories ?? []),
+        ...labels,
+      ].some((text) => text?.toLowerCase().includes(normalizedQuery))
+    );
+  });
 }
 
 const validYoutubeId = (id: string | null) =>

@@ -10,6 +10,7 @@ import {
 import {
   getCatalogProfile,
   loadCatalog,
+  loadClassificationUpdates,
   publishWork,
   removeWork,
   setWorkTag,
@@ -131,6 +132,57 @@ test("catalogue maps only global notes, including for samples and older rows", a
   assert.deepEqual(item.video, { ...work, note: "重点在第二段" });
   assert.equal(sample.video.note, "demo");
   assert.equal(blank.video.note, undefined);
+});
+
+test("AI categories never become publisher tags or inflate human counts", async () => {
+  const human = { name: "雨声", count: 2, mine: false };
+  const client = mockRpc((name, body) => {
+    if (name === "read_catalog")
+      return Response.json([
+        {
+          ...row,
+          tag_details: [human],
+          categories: ["ASMR", "催眠"],
+          ai_tags: ["雨声", "轻语"],
+          ai_pending: false,
+        },
+      ]);
+    assert.equal(name, "publish_work");
+    assert.deepEqual(body.p_tags, ["雨声"]);
+    assert.ok(!("categories" in body) && !("ai_tags" in body));
+    return Response.json(false);
+  });
+  const [item] = await loadCatalog(client);
+  assert.deepEqual(item.tagDetails, [human]);
+  assert.deepEqual(item.video.categories, ["ASMR", "催眠"]);
+  assert.deepEqual(item.video.aiTags, ["雨声", "轻语"]);
+  assert.equal(await publishWork(client, item.video), false);
+});
+
+test("only settled classifications replace pending labels", async () => {
+  const other = "youtube-___________";
+  const client = mockRpc((name, body) => {
+    assert.equal(name, "read_video_classifications");
+    assert.deepEqual(body.p_work_ids, [work.id, other]);
+    return Response.json([
+      {
+        work_id: work.id,
+        categories: ["科普"],
+        ai_tags: ["黑洞"],
+        ai_pending: false,
+      },
+      { work_id: other, categories: [], ai_tags: [], ai_pending: true },
+    ]);
+  });
+  const result = await loadClassificationUpdates(
+    client,
+    [work.id, other],
+    new AbortController().signal,
+  );
+  assert.deepEqual(
+    [...result],
+    [[work.id, { categories: ["科普"], aiTags: ["黑洞"] }]],
+  );
 });
 
 test("reviews accept only public entries and the viewer's own private text", async () => {

@@ -37,9 +37,24 @@ const publishableSchema = storedVideoSchema.refine((video) =>
   Boolean(video.watchUrl && video.externalId),
 );
 
+const classification = z.object({
+  categories: z.array(publicTagSchema).max(2),
+  ai_tags: z.array(publicTagSchema).max(6),
+  ai_pending: z.boolean(),
+});
+
+function aiFields(row: Partial<z.infer<typeof classification>>) {
+  return {
+    ...(row.categories?.length && { categories: row.categories }),
+    ...(row.ai_tags?.length && { aiTags: row.ai_tags }),
+    ...(row.ai_pending && { aiPending: true }),
+  };
+}
+
 const rowsSchema = z
   .array(
     z.object({
+      ...classification.partial().shape,
       work_id: workIdSchema,
       title: z.string().max(120),
       creator: z.string().max(120),
@@ -83,11 +98,36 @@ function toCatalogItem(row: z.infer<typeof rowsSchema>[number]): CatalogItem {
     image: row.image ?? "",
   });
   return {
-    video,
+    video: { ...video, ...aiFields(row) },
     mine: row.mine,
     uploader: row.uploader || null,
     ...(row.tag_details && { tagDetails: row.tag_details }),
   };
+}
+
+const updateRows = z
+  .array(classification.extend({ work_id: taggableIdSchema }))
+  .max(PAGE_SIZE);
+
+// Poll only the pending slice, never re-fetch every page of a large library.
+export async function loadClassificationUpdates(
+  client: SupabaseClient,
+  pending: string[],
+  signal: AbortSignal,
+) {
+  const ids =
+    pending.length <= PAGE_SIZE
+      ? pending
+      : [...pending.slice(0, 50), ...pending.slice(50 - PAGE_SIZE)];
+  const { data, error } = await client
+    .rpc("read_video_classifications", { p_work_ids: ids })
+    .abortSignal(signal);
+  if (error) throw error;
+  const updates = new Map<string, Partial<DemoVideo>>();
+  for (const row of updateRows.parse(data)) {
+    if (!row.ai_pending) updates.set(row.work_id, aiFields(row));
+  }
+  return updates;
 }
 
 export async function loadCatalog(

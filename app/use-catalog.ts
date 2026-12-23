@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase/browser";
 import {
   loadCatalog,
+  loadClassificationUpdates,
   getCatalogProfile,
   type CatalogItem,
 } from "@/lib/supabase/catalog";
@@ -63,6 +64,52 @@ export function useCatalog(
       window.removeEventListener("focus", onFocus);
     };
   }, [refresh]);
+
+  useEffect(() => {
+    if (!catalog || !configured || !ready) return;
+    const pending = catalog.items
+      .filter(({ video }) => video.aiPending)
+      .map(({ video }) => video.id);
+    if (!pending.length) return;
+    const client = getSupabase();
+    if (!client) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        if (document.hidden) return;
+        const updates = await loadClassificationUpdates(
+          client,
+          pending,
+          signal,
+        );
+        if (signal.aborted || !updates.size) return;
+        setCatalog((current) => {
+          if (!current || current !== catalog) return current;
+          return {
+            ...current,
+            items: current.items.map((item) => {
+              const labels = updates.get(item.video.id);
+              if (!labels) return item;
+              const video = { ...item.video, ...labels };
+              delete video.aiPending;
+              return { ...item, video };
+            }),
+          };
+        });
+      } catch {
+        // Keep the usable catalogue if the background read is unavailable.
+      } finally {
+        if (!signal.aborted) timer = setTimeout(poll, 20000);
+      }
+    };
+    timer = setTimeout(poll, 20000);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [catalog, configured, ready]);
 
   // Only remove confirmed public IDs locally. Leave the personal snapshot
   // alone, including private videos that share an ID with a removed work.

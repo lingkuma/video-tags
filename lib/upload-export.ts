@@ -14,6 +14,8 @@ export function downloadUploads(videos: readonly DemoVideo[]) {
       watchUrl: video.watchUrl,
       title: video.title,
       creator: video.creator,
+      categories: video.categories ?? [],
+      aiTags: video.aiTags ?? [],
       tags: video.tags,
       note: video.note ?? "",
       image: video.image,

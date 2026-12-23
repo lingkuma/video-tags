@@ -1,4 +1,5 @@
 import {
+  detailTags,
   librarySchema,
   storedVideoSchema,
   type DemoVideo,
@@ -6,16 +7,35 @@ import {
 } from "./demo-library.ts";
 import type { CatalogItem } from "./supabase/catalog.ts";
 
-export function tagIndex(videos: DemoVideo[]) {
+function labelIndex(
+  videos: DemoVideo[],
+  labels: (video: DemoVideo) => string[],
+) {
   const counts = new Map<string, number>();
+  const names = new Map<string, string>();
   for (const video of videos) {
-    for (const tag of new Set(video.tags))
+    for (const label of labels(video)) {
+      const key = label.toLowerCase();
+      const tag = names.get(key) ?? label;
+      names.set(key, tag);
       counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
   }
   const allTags = [...counts.keys()].sort(
     (a, b) => counts.get(b)! - counts.get(a)!,
   );
   return { counts, allTags };
+}
+
+export function tagIndex(videos: DemoVideo[]) {
+  return labelIndex(videos, detailTags);
+}
+
+export function categoryIndex(videos: DemoVideo[]) {
+  const { counts, allTags } = labelIndex(videos, (v) => [
+    ...new Set(v.categories),
+  ]);
+  return { counts, allCategories: allTags };
 }
 
 // Earlier snapshots stored personal links without a visibility field.
@@ -64,6 +84,9 @@ export function privateSnapshot(personal: Library, next: Library): Library {
     const reference = { ...video };
     delete reference.note;
     delete reference.privateReview;
+    delete reference.categories;
+    delete reference.aiTags;
+    delete reference.aiPending;
     keep.set(video.id, reference);
     catalogRefs.push(video.id);
   }

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   libraryView,
+  categoryIndex,
   tagIndex,
   privateSnapshot,
   savePrivateVideo,
@@ -9,6 +10,8 @@ import {
 } from "../lib/library-view.ts";
 import {
   demoVideos,
+  detailTags,
+  filterDemoVideos,
   initialLibrary,
   librarySchema,
   parseVideoUrl,
@@ -23,6 +26,34 @@ const video = {
   image: "",
 };
 const record = { video, uploader: "Star", mine: true };
+
+test("top categories match any selection, detail tags match all and stay out of snapshots", () => {
+  const classified = {
+    ...video,
+    categories: ["ASMR", "催眠"],
+    aiTags: ["轻语", "TEST", "采耳"],
+  };
+  const works = [classified, { ...video, categories: ["科普"] }];
+  assert.deepEqual(detailTags(classified), ["test", "轻语", "采耳"]);
+  assert.equal(tagIndex(works).counts.get("test"), 2);
+  assert.deepEqual(categoryIndex(works).allCategories, [
+    "ASMR",
+    "催眠",
+    "科普",
+  ]);
+  assert.deepEqual(
+    filterDemoVideos(works, "asmr", ["轻语", "TEST"], "all", ["科普", "催眠"]),
+    [classified],
+  );
+  assert.deepEqual(filterDemoVideos(works, "采耳", [], "all", ["科普"]), []);
+  assert.deepEqual(filterDemoVideos(works, "", ["ASMR"], "all"), []);
+  assert.deepEqual(filterDemoVideos(works, "", ["轻语", "敲击"], "all"), []);
+  const saved = privateSnapshot(initialLibrary, {
+    videos: [classified],
+    savedIds: [video.id],
+  });
+  assert.deepEqual(saved.videos, [video]);
+});
 const samples = demoVideos.map((video) => ({
   video,
   uploader: null,
