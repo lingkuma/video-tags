@@ -1,3 +1,7 @@
 [auth.email.template.confirmation]
 subject = "【拾影】请验证您的邮箱，完成账号注册"
 content_path = "./supabase/templates/confirmation.html"
+
+# Each invocation needs a single-use ticket issued by the database scheduler.
+[functions.classify-video]
+verify_jwt = false
