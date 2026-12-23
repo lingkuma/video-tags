@@ -27,6 +27,12 @@ export function WorkTags({
   const [status, setStatus] = useState("");
   if (!item) return <p role="alert">{m.missing}</p>;
   const { video, tagDetails = [] } = item;
+  const aiSuggestions = video.aiTags?.filter(
+    (label) =>
+      !tagDetails.some(
+        ({ name }) => name.toLowerCase() === label.toLowerCase(),
+      ),
+  );
 
   async function change(raw: string, enabled: boolean) {
     if (busy) return;
@@ -57,6 +63,28 @@ export function WorkTags({
       }}
     >
       <p>{video.title}</p>
+      {video.aiPending && <p role="status">{m.aiPending}</p>}
+      {!!video.categories?.length && (
+        <p>
+          {m.aiCategories} · {video.categories.join(" / ")}
+        </p>
+      )}
+      {!!aiSuggestions?.length && (
+        <div className="card-tags">
+          <span className="facet-label">{m.aiDetailTags}</span>
+          {aiSuggestions.map((tag) => (
+            <button
+              type="button"
+              key={tag}
+              disabled={!signedIn || busy}
+              onClick={() => change(tag, true)}
+            >
+              {signedIn && <Plus size={14} />}
+              {tag}
+            </button>
+          ))}
+        </div>
+      )}
       {signedIn && <p>{m.publicTagHint}</p>}
       {tagDetails.length > 0 && (
         <div className="tag-index">
@@ -69,7 +97,15 @@ export function WorkTags({
               onClick={() => change(name, !mine)}
             >
               {mine && <Check size={15} />}
-              {name} <small>{m.tagCount(count)}</small>
+              {name}
+              {video.aiTags?.some(
+                (tag) => tag.toLowerCase() === name.toLowerCase(),
+              ) && (
+                <small className="ai-marker" title={m.aiTagHint}>
+                  {m.ai}
+                </small>
+              )}
+              <small>{m.tagCount(count)}</small>
             </button>
           ))}
         </div>
@@ -100,6 +136,7 @@ export function WorkTags({
               .filter(
                 (tag) =>
                   !video.tags.includes(tag) &&
+                  !aiSuggestions?.includes(tag) &&
                   tag.toLowerCase().includes(input.trim().toLowerCase()),
               )
               .slice(0, 6)

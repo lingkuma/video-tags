@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import {
   authorKey,
+  detailTags,
   type Library,
   filterDemoVideos,
   removeVideo,
@@ -81,6 +82,7 @@ import {
   privateSnapshot,
   savePrivateVideo,
   byUploader,
+  categoryIndex,
   tagIndex,
 } from "@/lib/library-view";
 import { getSupabase } from "@/lib/supabase/browser";
@@ -149,7 +151,8 @@ function PublicTagButton({
   onOpen: () => void;
 }) {
   if (!video.watchUrl) return null;
-  const more = video.tags.length - 3;
+  const total = detailTags(video).length + (video.categories?.length ?? 0);
+  const more = total - 3;
   return (
     <button
       className="tag-add public-tag-button"
@@ -157,7 +160,7 @@ function PublicTagButton({
       onClick={onOpen}
     >
       <Plus />
-      {detail || !video.tags.length ? m.addTag : more > 0 ? more : null}
+      {detail || !total ? m.addTag : more > 0 ? more : null}
     </button>
   );
 }
@@ -291,6 +294,7 @@ function LibraryView({
   const [query, setQuery] = useState("");
   const [platform, setPlatform] = useState<Platform | "all">("all");
   const [filters, setFilters] = useState<string[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
   const [choice, setChoice] = useState<"public" | "private">("public");
   const visibility =
     section === "add" ? choice : section === "edit" ? "private" : "public";
@@ -362,10 +366,17 @@ function LibraryView({
         ]
       : lists[tab];
   const privateDetail = !!work && !record;
-  const { counts, allTags } = tagIndex(
+  const indexVideos =
     privateDetail || indexSource?.section === "private"
       ? privateVideos
-      : entries,
+      : entries;
+  const { counts: categoryCounts, allCategories } = categoryIndex(indexVideos);
+  const { counts, allTags } = tagIndex(
+    categories.length
+      ? indexVideos.filter((video) =>
+          video.categories?.some((name) => categories.includes(name)),
+        )
+      : indexVideos,
   );
   const results = filterDemoVideos(
     byUploader(
@@ -376,6 +387,7 @@ function LibraryView({
     query,
     filters,
     platform,
+    categories,
   );
   const resultKey = JSON.stringify([
     section,
@@ -383,6 +395,7 @@ function LibraryView({
     query,
     platform,
     filters,
+    categories,
     uploaders,
     filterChannel,
   ]);
@@ -406,8 +419,19 @@ function LibraryView({
     });
   }
   const isFiltered = Boolean(
-    query || filters.length || uploaders.length || platform !== "all",
+    query ||
+    filters.length ||
+    categories.length ||
+    uploaders.length ||
+    platform !== "all",
   );
+  const showCategories =
+    !!allCategories.length ||
+    !!categories.length ||
+    (section === "library" &&
+      store.configured &&
+      catalog.loaded &&
+      !catalog.error);
   const chips = [...new Set([...filters, ...allTags.slice(0, 7)])];
 
   function clearFilters() {
@@ -415,6 +439,7 @@ function LibraryView({
     setQuery("");
     setPlatform("all");
     setFilters([]);
+    setCategories([]);
   }
 
   function navigate(nextTab: Section, key?: string) {
@@ -436,8 +461,9 @@ function LibraryView({
     else navigate(fallback);
   }
 
-  function toggleTag(tag: string) {
-    setFilters((current) =>
+  function toggleTag(tag: string, level: "category" | "tag" = "tag") {
+    const setSelected = level === "category" ? setCategories : setFilters;
+    setSelected((current) =>
       current.includes(tag)
         ? current.filter((item) => item !== tag)
         : [...current, tag],
@@ -577,7 +603,7 @@ function LibraryView({
     });
   }
 
-  function selectFromIndex(tag: string) {
+  function selectFromIndex(tag: string, level: "category" | "tag" = "tag") {
     if (
       indexSource &&
       [
@@ -590,7 +616,7 @@ function LibraryView({
         "author",
       ].includes(indexSource.section)
     ) {
-      toggleTag(tag);
+      toggleTag(tag, level);
       back();
     } else if (work || missing || managing || pageTitle) {
       navigate(
@@ -598,9 +624,10 @@ function LibraryView({
           ? "personal"
           : "library",
       );
-      setFilters([tag]);
+      if (level === "category") setCategories([tag]);
+      else setFilters([tag]);
     } else {
-      toggleTag(tag);
+      toggleTag(tag, level);
     }
     window.scrollTo(0, 0);
   }
@@ -623,6 +650,24 @@ function LibraryView({
         {!video.watchUrl && <small>{m.demo}</small>}
       </button>
     );
+  }
+  function categoryButtons(video: DemoVideo) {
+    return video.categories?.map((category) => (
+      <button
+        key={category}
+        className="category-chip"
+        title={m.aiCategory(category)}
+        aria-label={m.aiCategory(category)}
+        aria-pressed={work ? undefined : categories.includes(category)}
+        onClick={() =>
+          work
+            ? selectFromIndex(category, "category")
+            : toggleTag(category, "category")
+        }
+      >
+        {category}
+      </button>
+    ));
   }
   function bookmark(video: DemoVideo) {
     const saved = savedIds.includes(video.id);
@@ -1055,6 +1100,23 @@ function LibraryView({
               </div>
             ) : section === "index" ? (
               <>
+                {allCategories.length > 0 && (
+                  <>
+                    <p>{m.matchCategory}</p>
+                    <div className="tag-index category-index">
+                      {allCategories.map((category) => (
+                        <button
+                          key={category}
+                          aria-pressed={categories.includes(category)}
+                          onClick={() => selectFromIndex(category, "category")}
+                        >
+                          {category}
+                          <small>{categoryCounts.get(category)}</small>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
                 <p>{allTags.length ? m.and : m.noTags}</p>
                 <div className="tag-index">
                   {allTags.map((tag) => (
@@ -1163,14 +1225,36 @@ function LibraryView({
                   </>
                 )}
               </div>
+              {work.aiPending && (
+                <p className="catalog-tip" role="status">
+                  {m.aiPending}
+                </p>
+              )}
+              {!!work.categories?.length && (
+                <div className="card-tags work-categories">
+                  <span className="facet-label">{m.aiCategories}</span>
+                  {categoryButtons(work)}
+                </div>
+              )}
               <div className="card-tags">
-                {work.tags.map((tag) => {
+                {!!work.categories?.length && (
+                  <span className="facet-label">{m.detailTags}</span>
+                )}
+                {detailTags(work).map((tag) => {
                   const detail = record?.tagDetails?.find(
                     (item) => item.name === tag,
+                  );
+                  const inferred = work.aiTags?.some(
+                    (name) => name.toLowerCase() === tag.toLowerCase(),
                   );
                   return (
                     <button key={tag} onClick={() => selectFromIndex(tag)}>
                       {tag}
+                      {inferred && (
+                        <small className="ai-marker" title={m.aiTagHint}>
+                          {m.ai}
+                        </small>
+                      )}
                       {detail && <small>{m.tagCount(detail.count)}</small>}
                     </button>
                   );
@@ -1349,8 +1433,40 @@ function LibraryView({
                   )}
                 </div>
               )}
+            {tab !== "updates" && showCategories && (
+              <div className="filters category-filters">
+                <span className="facet-label">{m.categories}</span>
+                <div
+                  className="chips"
+                  role="group"
+                  aria-label={m.matchCategory}
+                >
+                  <button
+                    aria-pressed={!categories.length}
+                    onClick={() => setCategories([])}
+                  >
+                    {m.all}
+                  </button>
+                  {allCategories.map((category) => (
+                    <button
+                      key={category}
+                      aria-pressed={categories.includes(category)}
+                      onClick={() => toggleTag(category, "category")}
+                    >
+                      {category}
+                    </button>
+                  ))}
+                  {!allCategories.length && (
+                    <span className="category-hint">{m.categoryHint}</span>
+                  )}
+                </div>
+              </div>
+            )}
             {tab !== "updates" && (
               <div className="filters">
+                {showCategories && (
+                  <span className="facet-label">{m.detailTags}</span>
+                )}
                 <div className="chips" role="group" aria-label={m.selectTags}>
                   <button
                     aria-pressed={!filters.length}
@@ -1393,10 +1509,15 @@ function LibraryView({
             {isFiltered && (
               <div className="summary">
                 <span>
-                  {filters.length > 1
-                    ? m.and
-                    : (filters[0] ??
-                      (uploaders.length ? m.pickUploader : query))}
+                  {[
+                    categories.join(m.or),
+                    filters.join(" + "),
+                    uploaders.length ? m.pickUploader : "",
+                    query.trim(),
+                    platform !== "all" ? m.platforms[platform] : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
                 <button onClick={clearFilters}>
                   <X />
@@ -1547,15 +1668,18 @@ function LibraryView({
                       </div>
                     )}
                     <div className="card-tags">
-                      {video.tags.slice(0, 3).map((tag) => (
-                        <button
-                          key={tag}
-                          aria-pressed={filters.includes(tag)}
-                          onClick={() => toggleTag(tag)}
-                        >
-                          {tag}
-                        </button>
-                      ))}
+                      {categoryButtons(video)}
+                      {detailTags(video)
+                        .slice(0, 3 - (video.categories?.length ?? 0))
+                        .map((tag) => (
+                          <button
+                            key={tag}
+                            aria-pressed={filters.includes(tag)}
+                            onClick={() => toggleTag(tag)}
+                          >
+                            {tag}
+                          </button>
+                        ))}
                       {!personal ? (
                         <PublicTagButton
                           video={video}

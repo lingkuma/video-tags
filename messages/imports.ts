@@ -2,7 +2,7 @@ export const importMessages = {
   channel: "导入频道",
   playlist: "导入播放列表",
   playlistHint:
-    "一次性将 YouTube 播放列表中的公开视频添加到公共作品库，所有人都能看到。保留各自的作者，不自动关注频道。",
+    "一次性将 YouTube 播放列表中的公开视频添加到公共作品库，所有人都能看到。保留各自的作者，不自动关注频道。云端 AI 会根据新增作品的标题自动分类和打标签。",
   playlistUrl: "YouTube 播放列表链接",
   saveList: "保存为我的播放列表",
   emptyImport: "没有可加入的公开作品。",
@@ -61,7 +61,7 @@ export const importMessages = {
   follow: "关注更新",
   following: "已关注",
   view: "查看作品",
-  hint: "把频道的公开视频逐批添加到公共作品库。所有人都能看到，只有管理员能下架。",
+  hint: "把频道的公开视频逐批添加到公共作品库。所有人都能看到，只有管理员能下架。云端 AI 会根据新增作品的标题自动分类和打标签。",
   url: "频道链接",
   example: "YouTube @用户名 或 B 站空间链接",
   format: "支持 YouTube 频道网址、@用户名、UC 编号及 B 站空间网址、UID。",

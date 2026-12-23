@@ -1107,6 +1107,54 @@ fieldset button,
   color: white;
   border-color: transparent;
 }
+.facet-label {
+  align-self: center;
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: #625f56;
+  margin-right: 3px;
+}
+.category-filters .chips button[aria-pressed="true"] {
+  background: #385e4f;
+}
+.category-hint {
+  align-self: center;
+  color: #6f7067;
+  font-size: 12px;
+}
+.category-index {
+  margin-bottom: 20px;
+}
+.work-categories {
+  margin-bottom: 8px;
+}
+.work-copy .facet-label {
+  min-width: 44px;
+}
+.card-tags .category-chip,
+.ai-marker {
+  color: #315a48;
+  background: #e1ece4;
+  font-weight: 600;
+}
+.ai-marker {
+  font-size: 10px;
+  border-radius: 3px;
+  padding: 1px 4px;
+}
+.card-tags .category-chip[aria-pressed="true"],
+.tool-page .category-index button[aria-pressed="true"] {
+  background: #385e4f;
+  color: white;
+  border-color: transparent;
+}
+.category-index button[aria-pressed="true"] small {
+  color: inherit;
+}
+.summary button {
+  flex: none;
+}
 .creator,
 .side-tags h2,
 aside small,
